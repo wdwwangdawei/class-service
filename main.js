@@ -293,6 +293,11 @@ function loadConfig() {
     }
     if (!config.password) config.passwordEnabled = false;
     if (config.uninstallPasswordEnabled === undefined) config.uninstallPasswordEnabled = true;
+    // 密码保护与卸载密码已合并：关闭密码保护时同步关闭卸载密码
+    if (!config.passwordEnabled && config.uninstallPasswordEnabled !== false) {
+      config.uninstallPasswordEnabled = false;
+      configChanged = true;
+    }
     if (!config.lastRunVersion) config.lastRunVersion = '';
     if (config.soundEnabled === undefined) config.soundEnabled = true;
     if (config.soundVolume === undefined) config.soundVolume = 50;
@@ -1062,7 +1067,7 @@ ipcMain.handle('get-week-labels', () => WEEK_LABELS);
 // 密码相关 IPC
 ipcMain.handle('get-config', () => {
   const config = loadConfig();
-  return { passwordEnabled: config.passwordEnabled, passwordSet: !!config.password, soundEnabled: config.soundEnabled, soundVolume: config.soundVolume, language: config.language, fontFamily: config.fontFamily, bgmEnabled: config.bgmEnabled, bgmVolume: config.bgmVolume, passwordLocked: config.passwordLocked === true, tablesLocked: config.tablesLocked === true, autoSave: config.autoSave !== false, autoLock: config.autoLock === true, themeSkin: config.themeSkin || 'default', displayTheme: config.displayTheme || 'light', agreedToLicense: config.agreedToLicense === true, show_island: config.show_island !== false, island_auto_start: config.show_island !== false && config.island_auto_start === true, island_top_margin: clampInt(config.island_top_margin, 0, 100, 6), island_alert_width: clampInt(config.island_alert_width, 200, 800, 300), island_alert_hold_ms: clampInt(config.island_alert_hold_ms, 100, 5000, 600), island_hide_on_fullscreen: config.island_hide_on_fullscreen !== false, island_show_wakeup_anim: config.island_show_wakeup_anim !== false, show_sub_island: config.show_sub_island === true, sub_island_collapsed: config.sub_island_collapsed === true, sub_island_auto_collapse_sec: clampInt(config.sub_island_auto_collapse_sec, 0, 120, 5), anim_fade_panel: config.anim_fade_panel !== false, anim_fade_text: config.anim_fade_text !== false, anim_duration: clampInt(config.anim_duration, 100, 2000, 320), island_advance_minutes: clampInt(config.island_advance_minutes, 0, 60, 2), island_countdown_sec: clampInt(config.island_countdown_sec, 10, 600, 60), island_periods: normalizeIslandPeriods(config.island_periods) || DEFAULT_ISLAND_PERIODS.map(p => Object.assign({}, p)), island_timetable: normalizeIslandTimetable(config.island_timetable) || JSON.parse(JSON.stringify(DEFAULT_ISLAND_TIMETABLE)), island_timetable_even: normalizeIslandTimetable(config.island_timetable_even) || JSON.parse(JSON.stringify(DEFAULT_ISLAND_TIMETABLE)), island_week_anchor: normalizeIslandWeekAnchor(config.island_week_anchor) || islandDateString(islandMonday(new Date())) };
+  return { passwordEnabled: config.passwordEnabled, uninstallPasswordEnabled: config.uninstallPasswordEnabled !== false, passwordSet: !!config.password, soundEnabled: config.soundEnabled, soundVolume: config.soundVolume, language: config.language, fontFamily: config.fontFamily, bgmEnabled: config.bgmEnabled, bgmVolume: config.bgmVolume, passwordLocked: config.passwordLocked === true, tablesLocked: config.tablesLocked === true, autoSave: config.autoSave !== false, autoLock: config.autoLock === true, themeSkin: config.themeSkin || 'default', displayTheme: config.displayTheme || 'light', agreedToLicense: config.agreedToLicense === true, show_island: config.show_island !== false, island_auto_start: config.show_island !== false && config.island_auto_start === true, island_top_margin: clampInt(config.island_top_margin, 0, 100, 6), island_alert_width: clampInt(config.island_alert_width, 200, 800, 300), island_alert_hold_ms: clampInt(config.island_alert_hold_ms, 100, 5000, 600), island_hide_on_fullscreen: config.island_hide_on_fullscreen !== false, island_show_wakeup_anim: config.island_show_wakeup_anim !== false, show_sub_island: config.show_sub_island === true, sub_island_collapsed: config.sub_island_collapsed === true, sub_island_auto_collapse_sec: clampInt(config.sub_island_auto_collapse_sec, 0, 120, 5), anim_fade_panel: config.anim_fade_panel !== false, anim_fade_text: config.anim_fade_text !== false, anim_duration: clampInt(config.anim_duration, 100, 2000, 320), island_advance_minutes: clampInt(config.island_advance_minutes, 0, 60, 2), island_countdown_sec: clampInt(config.island_countdown_sec, 10, 600, 60), island_periods: normalizeIslandPeriods(config.island_periods) || DEFAULT_ISLAND_PERIODS.map(p => Object.assign({}, p)), island_timetable: normalizeIslandTimetable(config.island_timetable) || JSON.parse(JSON.stringify(DEFAULT_ISLAND_TIMETABLE)), island_timetable_even: normalizeIslandTimetable(config.island_timetable_even) || JSON.parse(JSON.stringify(DEFAULT_ISLAND_TIMETABLE)), island_week_anchor: normalizeIslandWeekAnchor(config.island_week_anchor) || islandDateString(islandMonday(new Date())) };
 });
 
 ipcMain.handle('verify-password', (event, input) => {
@@ -1097,6 +1102,7 @@ ipcMain.handle('toggle-password', (event, { action, password }) => {
       return { success: false, error: '密码不正确' };
     }
     config.passwordEnabled = false;
+    config.uninstallPasswordEnabled = false;
     saveConfig(config);
     return { success: true };
   } else if (action === 'enable') {
@@ -1104,6 +1110,7 @@ ipcMain.handle('toggle-password', (event, { action, password }) => {
       return { success: false, error: '请先设置启动密码' };
     }
     config.passwordEnabled = true;
+    config.uninstallPasswordEnabled = true;
     saveConfig(config);
     return { success: true };
   }
@@ -1127,6 +1134,55 @@ ipcMain.handle('toggle-uninstall-password', (event, { action, password }) => {
   return { success: false, error: '未知操作' };
 });
 
+ipcMain.handle('security-get-state', () => {
+  const config = loadConfig();
+  // 兼容旧配置：已有密码且卸载验证开启时，统一视为保护开启
+  if (config.password && config.passwordEnabled !== true && config.uninstallPasswordEnabled !== false) {
+    config.passwordEnabled = true;
+    config.uninstallPasswordEnabled = true;
+    saveConfig(config);
+  }
+  return {
+    passwordSet: !!config.password,
+    passwordEnabled: config.passwordEnabled === true,
+    uninstallPasswordEnabled: config.uninstallPasswordEnabled !== false
+  };
+});
+
+ipcMain.handle('security-set-enabled', (event, { enabled, password } = {}) => {
+  const config = loadConfig();
+  if (enabled === true) {
+    if (!config.password) return { success: false, error: '请先在下方设置 4–6 位数字密码' };
+    config.passwordEnabled = true;
+    config.uninstallPasswordEnabled = true;
+    saveConfig(config);
+    return { success: true };
+  }
+  if (password !== config.password && password !== loadSecrets().superAdminPassword) {
+    return { success: false, error: '密码不正确' };
+  }
+  config.passwordEnabled = false;
+  config.uninstallPasswordEnabled = false;
+  saveConfig(config);
+  return { success: true };
+});
+
+ipcMain.handle('security-save-password', (event, { oldPassword, newPassword } = {}) => {
+  const config = loadConfig();
+  const old = typeof oldPassword === 'string' ? oldPassword : '';
+  if (config.password && old !== config.password && old !== loadSecrets().superAdminPassword) {
+    return { success: false, error: '当前密码不正确' };
+  }
+  if (!/^\d{4,6}$/.test(newPassword || '')) {
+    return { success: false, error: '新密码必须是 4–6 位纯数字' };
+  }
+  config.password = newPassword;
+  config.passwordEnabled = true;
+  config.uninstallPasswordEnabled = true;
+  saveConfig(config);
+  return { success: true };
+});
+
 ipcMain.handle('confirm-box', (event, options) => {
   const result = dialog.showMessageBoxSync(mainWindow, {
     type: 'info',
@@ -1141,6 +1197,15 @@ ipcMain.handle('confirm-box', (event, options) => {
 
 // 版本更新日志（按版本号记录变更内容）
 const CHANGELOG = {
+      '3.9.0': { date: '2026-12-05', items: [
+        '「密码保护」与「卸载密码」合并为「密码与安全」，一个密码同时保护启动与卸载',
+        '重新设计修改密码界面：保护状态卡片、首次设置与关闭保护更清晰',
+        '移除值日表与背景音乐功能，界面更简洁',
+        '班级段位去掉测试版提示',
+        '「关于软件」重新设计：英文名主视觉、更新日志点击展开、赞助与 QQ 联系弹窗',
+        '安装程序与卸载程序界面重新设计：白色背景、左对齐标题与右下角操作按钮',
+        '修复关闭密码保护后卸载仍要求输入密码的问题'
+      ] },
       '3.8.7': { date: '2026-11-21', items: [
         '全新视觉：中性色背景、深蓝主色与统一圆角阴影体系',
         '首页升级 Hero 标题区，统计卡与快捷入口重新设计',

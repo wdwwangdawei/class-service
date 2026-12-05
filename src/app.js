@@ -136,8 +136,6 @@ window.app = {
       this.soundVolume = config.soundVolume || 50;
       this.language = config.language || 'zh';
       this.fontFamily = config.fontFamily || 'Microsoft YaHei';
-      this.bgmEnabled = config.bgmEnabled === true;
-      this.bgmVolume = config.bgmVolume || 30;
       this.passwordLocked = config.passwordLocked === true;
       this.tablesLocked = config.tablesLocked === true;
       this.autoSave = config.autoSave !== false;
@@ -147,11 +145,9 @@ window.app = {
     } catch(e) {
       this.soundEnabled = true; this.soundVolume = 50;
       this.language = 'zh'; this.fontFamily = 'Microsoft YaHei';
-      this.bgmEnabled = false; this.bgmVolume = 30;
     }
     this.applyFont();
     this.applyTheme(this.themeSkin || 'default', true);
-    if (this.bgmEnabled) this.startBgm();
   },
 
   // 当前设置
@@ -159,7 +155,6 @@ window.app = {
   fontFamily: 'Microsoft YaHei',
   bgmEnabled: false,
   bgmVolume: 30, themeSkin: 'default', displayTheme: 'light', passwordLocked: false, tablesLocked: false, autoSave: true, autoLock: false,
-  bgmAudio: null,
   selectedLang: 'zh',
   selectedFont: 'Microsoft YaHei',
 
@@ -549,7 +544,6 @@ window.app = {
   applyIslandNav(target) {
     if (target === 'settings' || target === 'island') this.showIslandPage();
     else if (target === 'homework') this.showHomeworkPage();
-    else if (target === 'duty') this.showDutyPage();
   },
 
   applyPendingIslandNav() {
@@ -713,7 +707,7 @@ window.app = {
   showSettings() {
     this.showSection('password-manage');
     this.backToSettings();
-    this.updatePasswordStatus();
+    this.updateSecurityStatus();
   },
 
   backToSettings() {
@@ -721,30 +715,134 @@ window.app = {
     if (menu) menu.classList.remove('hidden');
     var items = document.querySelectorAll('#settings-menu > .settings-item');
     for (var i = 0; i < items.length; i++) { items[i].classList.remove('hidden'); }
-    var pages = ['change-password-form', 'disable-password-form', 'sound-settings-form', 'about-software', 'language-settings-form', 'font-settings-form', 'bgm-settings-form'];
+    var pages = ['security-settings-form', 'sound-settings-form', 'about-software', 'language-settings-form', 'font-settings-form'];
     for (var j = 0; j < pages.length; j++) {
       var el = document.getElementById(pages[j]);
       if (el) el.classList.add('hidden');
     }
   },
 
+  showSecuritySettings() {
+    if (this.passwordLocked) { alert('密码已被创作者锁定，无法修改。'); return; }
+    document.getElementById('settings-menu').classList.add('hidden');
+    document.getElementById('security-settings-form').classList.remove('hidden');
+    ['sound-settings-form', 'about-software', 'language-settings-form', 'font-settings-form'].forEach(function (id) {
+      var el = document.getElementById(id); if (el) el.classList.add('hidden');
+    });
+    ['security-old-password', 'security-new-password', 'security-confirm-password', 'security-disable-password'].forEach(function (id) {
+      var el = document.getElementById(id); if (el) el.value = '';
+    });
+    this.updateSecurityStatus();
+  },
+
+  async updateSecurityStatus() {
+    var cfg = {};
+    try { cfg = await window.electronAPI.securityGetState(); }
+    catch (e) { try { cfg = await window.electronAPI.getConfig(); } catch (e2) {} }
+    var enabled = cfg.passwordEnabled === true && cfg.passwordSet === true;
+    var icon = document.getElementById('security-state-icon');
+    var title = document.getElementById('security-state-title');
+    var desc = document.getElementById('security-state-desc');
+    var toggle = document.getElementById('security-enabled');
+    var disableCard = document.getElementById('security-disable-card');
+    var card = document.getElementById('security-state-card');
+    if (icon) icon.textContent = enabled ? '🛡' : '🔓';
+    if (title) title.textContent = enabled ? '密码保护已开启' : (cfg.passwordSet ? '密码保护已关闭' : '尚未设置密码');
+    if (desc) desc.textContent = enabled
+      ? '启动软件与卸载软件时都需要验证同一个密码'
+      : (cfg.passwordSet ? '打开右侧开关即可同时启用启动与卸载验证' : '设置 4–6 位数字密码后即可开启保护');
+    if (toggle) toggle.checked = enabled;
+    if (disableCard) disableCard.classList.toggle('hidden', !enabled);
+    if (card) card.classList.toggle('is-on', enabled);
+  },
+
+  async onSecurityToggle(checked) {
+    var toggle = document.getElementById('security-enabled');
+    if (!checked) {
+      if (toggle) toggle.checked = true;
+      var card = document.getElementById('security-disable-card');
+      if (card) card.classList.remove('hidden');
+      var input = document.getElementById('security-disable-password');
+      if (input) { input.value = ''; input.focus(); }
+      return;
+    }
+    if (this.passwordLocked) { alert('密码保护已被创作者锁定，无法修改。'); if (toggle) toggle.checked = false; return; }
+    var result = await window.electronAPI.securitySetEnabled({ enabled: true });
+    if (result && result.success) {
+      await this.updateSecurityStatus();
+    } else {
+      alert((result && result.error) || '开启失败');
+      await this.updateSecurityStatus();
+    }
+  },
+
+  async submitSecurityPassword() {
+    var oldInput = document.getElementById('security-old-password');
+    var newInput = document.getElementById('security-new-password');
+    var confirmInput = document.getElementById('security-confirm-password');
+    var oldPwd = (oldInput.value || '').trim();
+    var newPwd = (newInput.value || '').trim();
+    var confirmPwd = (confirmInput.value || '').trim();
+    if (!/^\d{4,6}$/.test(newPwd)) { alert('新密码必须是 4–6 位纯数字'); newInput.focus(); return; }
+    if (newPwd !== confirmPwd) { alert('两次输入的新密码不一致'); confirmInput.focus(); return; }
+    var result = await window.electronAPI.securitySavePassword({ oldPassword: oldPwd, newPassword: newPwd });
+    if (result && result.success) {
+      oldInput.value = ''; newInput.value = ''; confirmInput.value = '';
+      await this.updateSecurityStatus();
+      await window.electronAPI.confirmBox({ title: '已保存', message: '新密码已生效，启动与卸载都将使用该密码。', buttons: ['知道了'] });
+    } else {
+      alert((result && result.error) || '保存失败');
+      if (oldInput) { oldInput.value = ''; oldInput.focus(); }
+    }
+  },
+
+  async submitDisableSecurity() {
+    var input = document.getElementById('security-disable-password');
+    var pwd = (input.value || '').trim();
+    if (!pwd) { alert('请输入当前密码'); input.focus(); return; }
+    var result = await window.electronAPI.securitySetEnabled({ enabled: false, password: pwd });
+    if (result && result.success) {
+      input.value = '';
+      await this.updateSecurityStatus();
+    } else {
+      alert((result && result.error) || '关闭失败');
+      input.value = '';
+      input.focus();
+    }
+  },
+
+  showSoundSettings() {
+    document.getElementById('settings-menu').classList.add('hidden');
+    document.getElementById('sound-settings-form').classList.remove('hidden');
+    var sec = document.getElementById('security-settings-form'); if (sec) sec.classList.add('hidden');
+    var about = document.getElementById('about-software'); if (about) about.classList.add('hidden');
+    // 加载当前音效设置
+    document.getElementById('sound-enabled').checked = this.soundEnabled;
+    document.getElementById('sound-volume').value = this.soundVolume;
+    document.getElementById('sound-vol-label').textContent = this.soundVolume;
+  },
+
   async showAboutSoftware() {
-    var _am = document.getElementById('settings-menu'); if(_am)_am.classList.add('hidden');
-    var _ap = document.querySelectorAll('#settings-menu .settings-item'); for(var _ai=0;_ai<_ap.length;_ai++){_ap[_ai].classList.add('hidden');}
+    var _am = document.getElementById('settings-menu'); if (_am) _am.classList.add('hidden');
     var items = document.querySelectorAll('#settings-menu > .settings-item');
     for (var i = 0; i < items.length; i++) { items[i].classList.add('hidden'); }
-    var pages = ['change-password-form', 'disable-password-form', 'sound-settings-form', 'language-settings-form', 'font-settings-form', 'bgm-settings-form'];
-    for (var j = 0; j < pages.length; j++) {
-      var el = document.getElementById(pages[j]);
-      if (el) el.classList.add('hidden');
-    }
+    ['security-settings-form', 'sound-settings-form', 'language-settings-form', 'font-settings-form'].forEach(function (id) {
+      var el = document.getElementById(id); if (el) el.classList.add('hidden');
+    });
     var aboutEl = document.getElementById('about-software');
     if (aboutEl) aboutEl.classList.remove('hidden');
+    // 更新日志默认收起，点击后展开
+    var clToggle = document.getElementById('about-changelog-toggle');
+    if (clToggle) clToggle.classList.remove('is-open');
+    var clInit = document.getElementById('about-changelog');
+    if (clInit) clInit.classList.add('hidden');
     // 获取版本号和更新日志
     try {
       const result = await window.electronAPI.getAppVersion();
       const verEl = document.getElementById('about-version');
       if (verEl) verEl.textContent = 'v' + result.version;
+      const heroCode = document.getElementById('about-hero-code');
+      if (heroCode) heroCode.textContent = 'v' + result.version;
     } catch(e) {}
     try {
       const changelog = await window.electronAPI.getChangelog();
@@ -778,82 +876,51 @@ window.app = {
     }
   },
 
-  async updatePasswordStatus() {
-    const config = await window.electronAPI.getConfig();
-    const box = document.getElementById('password-status-box');
-    const icon = document.getElementById('toggle-pwd-icon');
-    const title = document.getElementById('toggle-pwd-title');
-    const desc = document.getElementById('toggle-pwd-desc');
-    const fields = document.getElementById('disable-pwd-fields');
-    const enableBtn = document.getElementById('enable-pwd-btn');
-    const input = document.getElementById('disable-password-input');
-    const label = fields && fields.querySelector('label');
-    const closeBtn = fields && fields.querySelector('.btn-danger');
-    const enabled = config.passwordEnabled === true && config.passwordSet === true;
-    if (box) {
-      box.textContent = enabled ? '当前状态：密码保护已开启' : (config.passwordSet ? '当前状态：密码保护已关闭' : '当前状态：尚未设置启动密码');
-      box.className = 'password-status-box ' + (enabled ? 'status-on' : 'status-off');
-    }
-    if (icon) icon.textContent = enabled ? '🔓' : '🔒';
-    if (title) title.textContent = '密码保护';
-    if (desc) {
-      desc.textContent = enabled ? '关闭后，启动软件时将不再验证密码'
-        : (config.passwordSet ? '点击下方按钮开启启动密码保护' : '请先在「修改密码」中设置 4-6 位数字密码');
-    }
-    if (fields) fields.style.display = 'block';
-    if (enableBtn) enableBtn.style.display = enabled ? 'none' : 'block';
-    if (input) input.style.display = enabled ? 'block' : 'none';
-    if (label) label.style.display = enabled ? 'block' : 'none';
-    if (closeBtn) closeBtn.style.display = enabled ? 'block' : 'none';
+  toggleAboutChangelog() {
+    var el = document.getElementById('about-changelog');
+    var toggle = document.getElementById('about-changelog-toggle');
+    if (!el || !toggle) return;
+    var willShow = el.classList.contains('hidden');
+    el.classList.toggle('hidden', !willShow);
+    toggle.classList.toggle('is-open', willShow);
   },
 
-  async enablePassword() {
-    const cfg = await window.electronAPI.getConfig();
-    if (!cfg.passwordSet) {
-      alert('请先设置启动密码：在「修改密码」中设置 4-6 位数字密码，再开启密码保护。');
-      this.showChangePasswordForm();
-      return;
+  showSponsorSheet() {
+    var sheet = document.getElementById('sponsor-sheet');
+    if (sheet) sheet.classList.add('show');
+  },
+
+  showQqSheet() {
+    var sheet = document.getElementById('qq-sheet');
+    if (sheet) sheet.classList.add('show');
+  },
+
+  closeSheet(event, id) {
+    if (event && event.target !== event.currentTarget) return;
+    var sheet = document.getElementById(id);
+    if (sheet) sheet.classList.remove('show');
+  },
+
+  async copyQq() {
+    var qq = '3477837930';
+    var ok = false;
+    try {
+      await navigator.clipboard.writeText(qq);
+      ok = true;
+    } catch (e) {
+      try {
+        var ta = document.createElement('textarea');
+        ta.value = qq;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+      } catch (e2) { ok = false; }
     }
-    const result = await window.electronAPI.togglePassword({ action: 'enable' });
-    if (result.success) {
-      await this.updatePasswordStatus();
-      alert('密码保护已开启，下次启动需要输入密码');
-      this.backToSettings();
-    } else {
-      alert(result.error || '开启失败');
-    }
-  },
-
-  showChangePasswordForm() {
-    if (this.passwordLocked) { alert('密码已被创作者锁定，无法修改密码。'); return; }
-    document.getElementById('settings-menu').classList.add('hidden');
-    document.getElementById('change-password-form').classList.remove('hidden');
-    document.getElementById('disable-password-form').classList.add('hidden');
-    document.getElementById('uninstall-password-form').classList.add('hidden');
-    document.getElementById('sound-settings-form').classList.add('hidden');
-    document.getElementById('about-software').classList.add('hidden');
-  },
-
-  showTogglePasswordForm() {
-    if (this.passwordLocked) { alert('密码保护已被创作者锁定，无法关闭。'); return; }
-    this.updatePasswordStatus();
-    document.getElementById('settings-menu').classList.add('hidden');
-    document.getElementById('disable-password-form').classList.remove('hidden');
-    document.getElementById('change-password-form').classList.add('hidden');
-    document.getElementById('sound-settings-form').classList.add('hidden');
-    document.getElementById('about-software').classList.add('hidden');
-  },
-
-  showSoundSettings() {
-    document.getElementById('settings-menu').classList.add('hidden');
-    document.getElementById('sound-settings-form').classList.remove('hidden');
-    document.getElementById('change-password-form').classList.add('hidden');
-    document.getElementById('disable-password-form').classList.add('hidden');
-    document.getElementById('about-software').classList.add('hidden');
-    // 加载当前音效设置
-    document.getElementById('sound-enabled').checked = this.soundEnabled;
-    document.getElementById('sound-volume').value = this.soundVolume;
-    document.getElementById('sound-vol-label').textContent = this.soundVolume;
+    if (ok) this.showToast('QQ 号已复制', 'ok');
+    else this.showToast('复制失败，请手动记录：' + qq, 'warn');
   },
 
   onVolumeChange(val) {
@@ -887,12 +954,9 @@ window.app = {
   showLanguageSettings() {
     document.getElementById('settings-menu').classList.add('hidden');
     document.getElementById('language-settings-form').classList.remove('hidden');
-    document.getElementById('change-password-form').classList.add('hidden');
-    document.getElementById('disable-password-form').classList.add('hidden');
-    document.getElementById('uninstall-password-form').classList.add('hidden');
+    var _sec = document.getElementById('security-settings-form'); if (_sec) _sec.classList.add('hidden');
     document.getElementById('sound-settings-form').classList.add('hidden');
     document.getElementById('font-settings-form').classList.add('hidden');
-    document.getElementById('bgm-settings-form').classList.add('hidden');
     document.getElementById('about-software').classList.add('hidden');
     this.selectedLang = this.language;
     document.getElementById('lang-check-zh').style.visibility = this.language === 'zh' ? 'visible' : 'hidden';
@@ -921,12 +985,9 @@ window.app = {
   showFontSettings() {
     document.getElementById('settings-menu').classList.add('hidden');
     document.getElementById('font-settings-form').classList.remove('hidden');
-    document.getElementById('change-password-form').classList.add('hidden');
-    document.getElementById('disable-password-form').classList.add('hidden');
-    document.getElementById('uninstall-password-form').classList.add('hidden');
+    var _sec2 = document.getElementById('security-settings-form'); if (_sec2) _sec2.classList.add('hidden');
     document.getElementById('sound-settings-form').classList.add('hidden');
     document.getElementById('language-settings-form').classList.add('hidden');
-    document.getElementById('bgm-settings-form').classList.add('hidden');
     document.getElementById('about-software').classList.add('hidden');
     const sel = document.getElementById('font-select');
     sel.innerHTML = '';
@@ -953,212 +1014,6 @@ window.app = {
       this.backToSettings();
     } catch (e) {
       alert('保存失败：' + (e && e.message ? e.message : e));
-    }
-  },
-
-  // ===== 背景音乐 =====
-  startBgm() {
-    try {
-      if (!this.bgmAudio) {
-        this.bgmAudio = new Audio();
-        // 生成循环背景音乐（Web Audio 合成简单旋律）
-        const ctx = new (window.AudioContext || window.webkitAudioContext)();
-        const sampleRate = ctx.sampleRate;
-        const duration = 4;
-        const buffer = ctx.createBuffer(2, sampleRate * duration, sampleRate);
-        for (let ch = 0; ch < 2; ch++) {
-          const data = buffer.getChannelData(ch);
-          for (let i = 0; i < data.length; i++) {
-            const t = i / sampleRate;
-            const freq = 220 * Math.pow(2, Math.floor(t * 2) / 12);
-            data[i] = Math.sin(2 * Math.PI * freq * t) * 0.15 * (1 - (t % 2) / 2);
-          }
-        }
-        const src = ctx.createBufferSource();
-        src.buffer = buffer; src.loop = true;
-        const dest = ctx.createMediaStreamDestination();
-        src.connect(dest); src.start();
-        this.bgmAudio.srcObject = dest.stream;
-        this.bgmAudio.loop = true;
-      }
-      this.bgmAudio.volume = this.bgmVolume / 100;
-      this.bgmAudio.play().catch(() => {});
-    } catch(e) {}
-  },
-
-  stopBgm() {
-    if (this.bgmAudio) { this.bgmAudio.pause(); }
-  },
-
-  showBgmSettings() {
-    document.getElementById('settings-menu').classList.add('hidden');
-    document.getElementById('bgm-settings-form').classList.remove('hidden');
-    document.getElementById('change-password-form').classList.add('hidden');
-    document.getElementById('disable-password-form').classList.add('hidden');
-    document.getElementById('uninstall-password-form').classList.add('hidden');
-    document.getElementById('sound-settings-form').classList.add('hidden');
-    document.getElementById('language-settings-form').classList.add('hidden');
-    document.getElementById('font-settings-form').classList.add('hidden');
-    document.getElementById('about-software').classList.add('hidden');
-    document.getElementById('bgm-enabled').checked = this.bgmEnabled;
-    document.getElementById('bgm-volume').value = this.bgmVolume;
-    document.getElementById('bgm-vol-label').textContent = this.bgmVolume;
-  },
-
-  onBgmVolumeChange(val) {
-    document.getElementById('bgm-vol-label').textContent = val;
-    if (this.bgmAudio) this.bgmAudio.volume = val / 100;
-  },
-
-  testBgm() {
-    const old = this.bgmVolume;
-    this.bgmVolume = parseInt(document.getElementById('bgm-volume').value, 10);
-    this.startBgm();
-    setTimeout(() => { this.stopBgm(); this.bgmVolume = old; }, 3000);
-  },
-
-  async saveBgmSettings() {
-    try {
-      this.bgmEnabled = document.getElementById('bgm-enabled').checked;
-      this.bgmVolume = parseInt(document.getElementById('bgm-volume').value, 10);
-      await window.electronAPI.updateSettingsConfig({ bgmEnabled: this.bgmEnabled, bgmVolume: this.bgmVolume });
-      if (this.bgmEnabled) this.startBgm(); else this.stopBgm();
-      await window.electronAPI.confirmBox({ title: '保存成功', message: '背景音乐设置已保存', buttons: ['确定'] });
-      this.backToSettings();
-    } catch (e) {
-      alert('保存失败：' + (e && e.message ? e.message : e));
-    }
-  },
-
-  async submitChangePassword() {
-    var oldInput = document.getElementById('old-password');
-    var newInput = document.getElementById('new-password');
-    var confirmInput = document.getElementById('confirm-password');
-    [oldInput, newInput, confirmInput].forEach(function(i) { i.disabled = false; i.readOnly = false; });
-    var oldPwd = oldInput.value.trim();
-    var newPwd = newInput.value.trim();
-    var confirmPwd = confirmInput.value.trim();
-
-    if (!oldPwd) {
-      const cfg = await window.electronAPI.getConfig();
-      if (cfg.passwordSet) { alert('请输入旧密码'); oldInput.focus(); return; }
-    }
-    if (!/^\d{4,6}$/.test(newPwd)) { alert('新密码必须是 4-6 位纯数字'); newInput.focus(); return; }
-    if (newPwd !== confirmPwd) { alert('两次输入的新密码不一致'); confirmInput.focus(); return; }
-
-    try {
-      var result = await window.electronAPI.changePassword({ oldPassword: oldPwd, newPassword: newPwd });
-      if (result && result.success) {
-        var wasEnabled = false;
-        try {
-          var cfg = await window.electronAPI.getConfig();
-          wasEnabled = cfg.passwordEnabled === true && cfg.passwordSet === true;
-        } catch (e) { /* ignore */ }
-        alert('密码修改成功！');
-        oldInput.value = ''; newInput.value = ''; confirmInput.value = '';
-        document.getElementById('change-password-form').classList.add('hidden');
-        if (!wasEnabled) {
-          var choice = await window.electronAPI.confirmBox({
-            title: '密码已保存',
-            message: '是否立即开启密码保护？开启后每次启动软件都需要输入密码。',
-            buttons: ['立即开启', '暂不开启'],
-            cancelId: 1
-          });
-          if (choice === 0) await window.electronAPI.togglePassword({ action: 'enable' });
-          await this.updatePasswordStatus();
-          this.backToSettings();
-        }
-      } else {
-        alert((result && result.error) || '修改失败');
-        oldInput.value = '';
-        oldInput.disabled = false;
-        oldInput.focus();
-      }
-    } catch (e) {
-      alert('修改出错：' + (e && e.message ? e.message : e));
-      oldInput.disabled = false;
-      oldInput.focus();
-    }
-  },
-
-  async submitDisablePassword() {
-    var pwdInput = document.getElementById('disable-password-input');
-    pwdInput.disabled = false; pwdInput.readOnly = false;
-    var pwd = pwdInput.value.trim();
-    if (!pwd) { alert('请输入当前密码'); pwdInput.focus(); return; }
-    try {
-      var result = await window.electronAPI.togglePassword({ action: 'disable', password: pwd });
-      if (result && result.success) {
-        alert('密码保护已关闭');
-        pwdInput.value = '';
-        await this.updatePasswordStatus();
-        this.backToSettings();
-      } else {
-        alert((result && result.error) || '操作失败');
-        pwdInput.value = '';
-        pwdInput.disabled = false;
-        pwdInput.focus();
-      }
-    } catch (e) {
-      alert('操作出错：' + (e && e.message ? e.message : e));
-      pwdInput.disabled = false;
-      pwdInput.focus();
-    }
-  },
-
-  async updateUninstallPasswordStatus() {
-    const config = await window.electronAPI.getConfig();
-    const box = document.getElementById('uninstall-pwd-status-box');
-    const desc = document.getElementById('uninstall-pwd-desc');
-    if (config.uninstallPasswordEnabled) {
-      box.textContent = '当前状态：卸载密码已开启';
-      box.className = 'password-status-box status-on';
-      if (desc) desc.textContent = '开启后，卸载软件时需要输入密码验证';
-    } else {
-      box.textContent = '当前状态：卸载密码已关闭';
-      box.className = 'password-status-box status-off';
-      if (desc) desc.textContent = '卸载软件时无需输入密码';
-    }
-  },
-
-  showToggleUninstallPasswordForm() {
-    this.updateUninstallPasswordStatus();
-    document.getElementById('settings-menu').classList.add('hidden');
-    document.getElementById('uninstall-password-form').classList.remove('hidden');
-    document.getElementById('change-password-form').classList.add('hidden');
-    document.getElementById('disable-password-form').classList.add('hidden');
-    document.getElementById('sound-settings-form').classList.add('hidden');
-    document.getElementById('about-software').classList.add('hidden');
-  },
-
-  async submitDisableUninstallPassword() {
-    var pwdInput = document.getElementById('uninstall-password-input');
-    pwdInput.disabled = false; pwdInput.readOnly = false;
-    var pwd = pwdInput.value.trim();
-    if (!pwd) { alert('请输入当前密码'); pwdInput.focus(); return; }
-    try {
-      var result = await window.electronAPI.toggleUninstallPassword({ action: 'disable', password: pwd });
-      if (result && result.success) {
-        alert('卸载密码已关闭');
-        pwdInput.value = '';
-        this.updateUninstallPasswordStatus();
-      } else {
-        alert((result && result.error) || '操作失败');
-        pwdInput.value = '';
-        pwdInput.disabled = false;
-        pwdInput.focus();
-      }
-    } catch (e) {
-      alert('操作出错：' + (e && e.message ? e.message : e));
-      pwdInput.disabled = false;
-      pwdInput.focus();
-    }
-  },
-
-  async enableUninstallPassword() {
-    const result = await window.electronAPI.toggleUninstallPassword({ action: 'enable' });
-    if (result.success) {
-      this.updateUninstallPasswordStatus();
     }
   },
 
@@ -1196,9 +1051,8 @@ window.app = {
       if (id === 'cloud-sync') title.textContent = '数据云同步';
       if (id === 'excel-import') title.textContent = '导入 Excel';
       if (id === 'seat-page') title.textContent = '排座位';
-      if (id === 'rank-system') { title.textContent = '班级段位（测试版）'; this.showRankBetaNotice(); }
+      if (id === 'rank-system') title.textContent = '班级段位';
       if (id === 'roster-page') title.textContent = '学生名单';
-      if (id === 'duty-page') title.textContent = '值日表';
       if (id === 'homework-page') title.textContent = '作业登记';
       if (id === 'island-page') title.textContent = '灵动岛';
     }
@@ -1221,7 +1075,6 @@ window.app = {
       'editor': 'manage',
       'score-editor': 'manage',
       'roster-page': 'roster',
-      'duty-page': 'duty',
       'homework-page': 'homework',
       'island-page': 'island',
       'password-lock': ''
@@ -3034,7 +2887,6 @@ window.app = {
       const s = result.summary || {};
       const parts = ['表格 ' + (s.tableCount || 0) + ' 个'];
       if (s.rosterCount) parts.push('学生 ' + s.rosterCount + ' 人');
-      if (s.dutyDays) parts.push('值日 ' + s.dutyDays + ' 天');
       if (s.homeworkCount) parts.push('作业记录 ' + s.homeworkCount + ' 条');
       this.showBackupMessage(true, '✓ 完整备份已导出\n' + result.path + '\n内容：' + parts.join(' · '));
     } catch (e) {
@@ -3060,7 +2912,7 @@ window.app = {
         '软件版本：v' + (s.version || '未知'),
         '',
         '内容：' + (s.tableCount || 0) + ' 个表格（量化表 ' + (s.rankingCount || 0) + '、成绩表 ' + (s.scoreCount || 0) + '、座位表 ' + (s.seatCount || 0) + '）',
-        '学生名单 ' + (s.rosterCount || 0) + ' 人 · 值日 ' + (s.dutyDays || 0) + ' 天 · 作业记录 ' + (s.homeworkCount || 0) + ' 条'
+        '学生名单 ' + (s.rosterCount || 0) + ' 人 · 作业记录 ' + (s.homeworkCount || 0) + ' 条'
       ].join('\n');
       const choice = await window.electronAPI.confirmBox({
         title: '备份校验通过',
@@ -3073,7 +2925,7 @@ window.app = {
       if (mode === 'overwrite') {
         const sure = await window.electronAPI.confirmBox({
           title: '确认覆盖',
-          message: '覆盖后当前所有表格、学生名单、值日表和作业记录都会被备份内容替换。\n\n恢复前会自动保存一份当前数据快照，确认继续吗？',
+          message: '覆盖后当前所有表格、学生名单和作业记录都会被备份内容替换。\n\n恢复前会自动保存一份当前数据快照，确认继续吗？',
           buttons: ['确认覆盖', '取消']
         });
         if (sure !== 0) return;
@@ -3087,7 +2939,6 @@ window.app = {
       if (mode === 'merge') {
         const parts = ['新增表格 ' + result.tablesAdded + ' 个'];
         if (result.rosterAdded) parts.push('学生 ' + result.rosterAdded + ' 人');
-        if (result.dutyFilled) parts.push('值日 ' + result.dutyFilled + ' 项');
         if (result.homeworkAdded) parts.push('作业记录 ' + result.homeworkAdded + ' 条');
         summary = '✓ 合并完成：' + parts.join(' · ') + '\n当前共 ' + result.total + ' 个表格';
       } else {
@@ -3702,31 +3553,6 @@ window.app = {
       });
     });
   },
-  // 班级段位测试版提示弹窗（Fluent 风格，可立即关闭）
-  showRankBetaNotice() {
-    if (this._rankBetaShown) return;
-    this._rankBetaShown = true;
-    var overlay = document.createElement('div');
-    overlay.className = 'fluent-dialog-overlay';
-    var box = document.createElement('div');
-    box.className = 'fluent-dialog';
-    box.innerHTML = '<div class="fluent-dialog-icon">🏅</div>' +
-      '<h2 class="fluent-dialog-title">班级段位 · 测试版</h2>' +
-      '<p class="fluent-dialog-text">班级段位功能目前处于测试阶段，可能存在一些 bug 或不稳定的地方。</p>' +
-      '<p class="fluent-dialog-text">如果使用中发现任何问题，欢迎及时反馈，帮助我们不断完善 🙏</p>' +
-      '<button type="button" class="fluent-dialog-primary" id="rank-beta-close">我知道了</button>';
-    overlay.appendChild(box);
-    document.body.appendChild(overlay);
-    var close = function () {
-      document.removeEventListener('keydown', onKey);
-      if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
-    };
-    var onKey = function (e) { if (e.key === 'Escape') close(); };
-    document.addEventListener('keydown', onKey);
-    overlay.addEventListener('mousedown', function (e) { if (e.target === overlay) close(); });
-    document.getElementById('rank-beta-close').onclick = close;
-  },
-
   // ===== 班级段位系统 =====  rankData: { students: [], exams: [] },
 
   async showRankSystem() {
@@ -5858,114 +5684,6 @@ window.app = {
   },
 
   // =========================================================================
-  // 方案 8：值日表
-  // =========================================================================
-  duty: null,
-
-  async showDutyPage() {
-    this.showSection('duty-page');
-    await this.loadDutyPage();
-  },
-
-  async loadDutyPage() {
-    try {
-      var data = await window.electronAPI.dutyGet();
-      this.duty = (data && data.days) ? data : null;
-    } catch (e) {
-      this.duty = null;
-    }
-    this.renderDutyTable();
-  },
-
-  renderDutyTable() {
-    var wrap = document.getElementById('duty-table-wrap');
-    if (!wrap) return;
-    var self = this;
-    var duty = this.duty || { tasks: ['扫地', '拖地', '擦黑板'], days: {}, updated_at: '' };
-    var tasks = (duty.tasks && duty.tasks.length) ? duty.tasks : ['扫地', '拖地', '擦黑板'];
-    var days = duty.days || {};
-    var dayNames = ['周一', '周二', '周三', '周四', '周五'];
-    var html = '<table class="duty-table"><thead><tr><th class="duty-day-col">星期</th>' +
-      tasks.map(function (t) { return '<th>' + escapeHtml(t) + '</th>'; }).join('') + '</tr></thead><tbody>';
-    dayNames.forEach(function (d) {
-      html += '<tr><td class="duty-day">' + d + '</td>';
-      tasks.forEach(function (t) {
-        var list = (days[d] && days[d][t]) || [];
-        html += '<td><input class="duty-input" data-day="' + escapeHtml(d) + '" data-task="' + escapeHtml(t) + '" value="' + escapeHtml(list.join('、')) + '" placeholder="点击填写或自动排班"></td>';
-      });
-      html += '</tr>';
-    });
-    html += '</tbody></table>';
-    wrap.innerHTML = html;
-    wrap.querySelectorAll('.duty-input').forEach(function (inp) {
-      inp.onchange = function () {
-        if (!self.duty) self.duty = { version: 1, tasks: tasks.slice(), days: {} };
-        if (!self.duty.tasks || !self.duty.tasks.length) self.duty.tasks = tasks.slice();
-        if (!self.duty.days) self.duty.days = {};
-        if (!self.duty.days[inp.dataset.day]) self.duty.days[inp.dataset.day] = {};
-        self.duty.days[inp.dataset.day][inp.dataset.task] = inp.value.split(/[、,，;；\s]+/).map(function (v) { return v.trim(); }).filter(Boolean);
-        self.setDutyStatus('有未保存的修改，点击「保存」生效');
-      };
-    });
-    var status = document.getElementById('duty-status');
-    if (status) {
-      status.textContent = duty.updated_at
-        ? '最近保存：' + this.fmtLocal(duty.updated_at)
-        : '尚未保存';
-    }
-  },
-
-  setDutyStatus(text) {
-    var el = document.getElementById('duty-status');
-    if (el) el.textContent = text || '';
-  },
-
-  async autoArrangeDuty() {
-    var names = await this.getStudentNamesForModule();
-    if (!names.length) { this.showToast('学生名单为空，请先在「学生名单」中添加学生', 'warn'); return; }
-    var shuffled = shuffle(names.slice());
-    var days = ['周一', '周二', '周三', '周四', '周五'];
-    var tasks = ['扫地', '拖地', '擦黑板'];
-    var assigned = {};
-    days.forEach(function (d) {
-      assigned[d] = {};
-      tasks.forEach(function (t) { assigned[d][t] = []; });
-    });
-    shuffled.forEach(function (name, i) {
-      assigned[days[i % days.length]][tasks[Math.floor(i / days.length) % tasks.length]].push(name);
-    });
-    this.duty = { version: 1, updated_at: '', tasks: tasks.slice(), days: assigned };
-    this.renderDutyTable();
-    await this.saveDuty(true);
-    this.showToast('已自动排好值日表（共 ' + shuffled.length + ' 人）', 'ok');
-  },
-
-  async saveDuty(silent) {
-    if (!this.duty) {
-      if (!silent) this.showToast('暂无值日数据，请先自动排班或填写人员', 'warn');
-      return;
-    }
-    try {
-      var res = await window.electronAPI.dutySave(this.duty);
-      if (res && res.success) {
-        this.duty = res.duty;
-        this.setDutyStatus('已保存 · ' + this.fmtLocal(res.duty.updated_at));
-        if (!silent) this.showToast('值日表已保存', 'ok');
-        this.addLog('保存值日表', '');
-      } else {
-        this.showToast('保存失败：' + ((res && res.error) || '未知错误'), 'error');
-      }
-    } catch (e) {
-      this.showToast('保存失败：' + (e && e.message ? e.message : e), 'error');
-    }
-  },
-
-  printDuty() {
-    if (!this.duty) { this.showToast('请先生成或填写值日表', 'warn'); return; }
-    window.print();
-  },
-
-  // =========================================================================
   // 方案 8：作业登记
   // =========================================================================
   hwMissing: [],
@@ -6258,16 +5976,10 @@ window.app = {
         }
       }
 
-      var rosterCount = 0, dutyDays = 0, hwCount = 0, hwMissingCount = 0;
+      var rosterCount = 0, hwCount = 0, hwMissingCount = 0;
       try {
         var roster = await window.electronAPI.rosterGet();
         rosterCount = ((roster && roster.students) || []).length;
-      } catch (e) { /* ignore */ }
-      try {
-        var duty = await window.electronAPI.dutyGet();
-        Object.keys((duty && duty.days) || {}).forEach(function (d) {
-          if (Object.keys(duty.days[d] || {}).some(function (t) { return (duty.days[d][t] || []).length; })) dutyDays++;
-        });
       } catch (e) { /* ignore */ }
       try {
         var hw = await window.electronAPI.homeworkGet();
@@ -6284,7 +5996,6 @@ window.app = {
       if (modEl) {
         modEl.innerHTML =
           '<button class="dash-module" onclick="app.showRosterPage()"><span class="dash-module-ico ico-blue">人</span><span class="dash-module-text"><b>学生名单</b><small>' + (rosterCount ? rosterCount + ' 名学生' : '尚未添加') + '</small></span></button>' +
-          '<button class="dash-module" onclick="app.showDutyPage()"><span class="dash-module-ico ico-green">值</span><span class="dash-module-text"><b>值日表</b><small>' + (dutyDays ? dutyDays + ' 天已排班' : '尚未排班') + '</small></span></button>' +
           '<button class="dash-module" onclick="app.showHomeworkPage()"><span class="dash-module-ico ico-amber">作</span><span class="dash-module-text"><b>作业登记</b><small>' + (hwCount ? hwCount + ' 条记录 · 最近未交 ' + hwMissingCount + ' 人' : '暂无记录') + '</small></span></button>';
       }
     } catch (e) {

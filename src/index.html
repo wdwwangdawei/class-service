@@ -56,10 +56,6 @@
         </button>
 
         <div class="nav-group-label">扩展</div>
-        <button class="nav-item" data-page="duty" onclick="app.showDutyPage()">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
-          <span>值日表</span>
-        </button>
         <button class="nav-item" data-page="homework" onclick="app.showHomeworkPage()">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4"/><path d="M9 12h7M9 16h5"/></svg>
           <span>作业登记</span>
@@ -70,7 +66,7 @@
         </button>
         <button class="nav-item" data-page="grade" onclick="app.showRankSystem()">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2-5.5-2.9-5.5 2.9 1-6.2L3 9.6l6.2-.9Z"/></svg>
-          <span>班级段位</span><span class="nav-badge">测试</span>
+          <span>班级段位</span>
         </button>
         <button class="nav-item" data-page="backup" onclick="app.showBackupManage()">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5.5" rx="8" ry="3"/><path d="M4 5.5v13c0 1.7 3.6 3 8 3s8-1.3 8-3v-13"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg>
@@ -190,10 +186,6 @@
                         <span class="quick-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5.5" rx="8" ry="3"/><path d="M4 5.5v13c0 1.7 3.6 3 8 3s8-1.3 8-3v-13"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg></span>
                         <span class="quick-text"><b>备份数据</b><small>已自动保留 <span id="home-backup-count">0</span> 份</small></span>
                       </button>
-                      <button class="quick-tile" onclick="app.showDutyPage()">
-                        <span class="quick-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>
-                        <span class="quick-text"><b>值日表</b><small>按名单自动排班</small></span>
-                      </button>
                       <button class="quick-tile" onclick="app.showHomeworkPage()">
                         <span class="quick-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4"/><path d="M9 12h7M9 16h5"/></svg></span>
                         <span class="quick-text"><b>作业登记</b><small>记录未交名单</small></span>
@@ -243,7 +235,7 @@
                       <div class="status-row">
                         <div class="status-text">
                           <div class="status-name">当前版本</div>
-                          <div class="status-sub" id="home-version">v3.8.7</div>
+                          <div class="status-sub" id="home-version">v3.9.0</div>
                         </div>
                         <button class="pill pill-link" onclick="app.checkUpdateNow()">检查更新</button>
                       </div>
@@ -283,7 +275,7 @@
                   <span class="sb-sep">·</span>共 <span id="home-status-tables">0</span> 个表格
                   <span class="sb-sep">·</span><span id="home-status-students">0</span> 名学生
                 </div>
-                <div class="sb-right"><span id="home-status-version" class="version-info">v3.8.7</span></div>
+                <div class="sb-right"><span id="home-status-version" class="version-info">v3.9.0</span></div>
               </div>
             </div>
           </section>
@@ -463,7 +455,7 @@
               <div class="panel">
                 <div class="panel-head">
                   <h3>统一学生名单</h3>
-                  <span class="panel-hint">维护一次，量化表 / 座位表 / 值日表 / 作业登记共用</span>
+                  <span class="panel-hint">维护一次，量化表 / 座位表 / 作业登记共用</span>
                 </div>
                 <div class="roster-toolbar">
                   <input id="roster-name-input" class="roster-input" type="text" placeholder="输入姓名后回车添加" onkeydown="if(event.key==='Enter')app.rosterAddStudent()">
@@ -478,25 +470,6 @@
                 </div>
                 <div id="roster-stats" class="roster-stats">暂无学生</div>
                 <div id="roster-list" class="roster-list"></div>
-              </div>
-            </div>
-          </section>
-
-          <!-- 值日表 -->
-          <section id="duty-page" class="section">
-            <div class="page-pad">
-              <div class="panel">
-                <div class="panel-head">
-                  <h3>值日表</h3>
-                  <span class="panel-hint">按学生名单自动排班，也可直接修改人员</span>
-                </div>
-                <div class="duty-toolbar">
-                  <button class="btn btn-primary btn-sm" onclick="app.autoArrangeDuty()">自动排值日</button>
-                  <button class="btn btn-sm" onclick="app.saveDuty()">保存</button>
-                  <button class="btn btn-sm" onclick="app.printDuty()">打印</button>
-                  <span id="duty-status" class="duty-status"></span>
-                </div>
-                <div id="duty-table-wrap" class="duty-table-wrap"></div>
               </div>
             </div>
           </section>
@@ -667,21 +640,10 @@
               <div class="form-head">
                 <h2>设置</h2>
               </div>
-              <div id="password-status-box" class="password-status-box"></div>
               <div id="settings-menu" class="settings-list">
-                <div class="settings-item" onclick="app.showChangePasswordForm()">
-                  <div class="settings-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></div>
-                  <div class="settings-text"><h3>修改密码</h3><p>修改管理员密码</p></div>
-                  <div class="settings-arrow">›</div>
-                </div>
-                <div class="settings-item" onclick="app.showTogglePasswordForm()">
-                  <div class="settings-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="m11 12 8-8M17 6l2 2"/></svg></div>
-                  <div class="settings-text"><h3>密码保护</h3><p>开启/关闭启动密码</p></div>
-                  <div class="settings-arrow">›</div>
-                </div>
-                <div class="settings-item" onclick="app.showToggleUninstallPasswordForm()">
-                  <div class="settings-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7h14M9 7V5h6v2M7 7l1 13h8l1-13"/></svg></div>
-                  <div class="settings-text"><h3>卸载密码</h3><p>开启/关闭卸载时的密码验证</p></div>
+                <div class="settings-item" onclick="app.showSecuritySettings()">
+                  <div class="settings-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.4-3 8-7 10-4-2-7-5.6-7-10V6Z"/><path d="M9.5 12.2 11.2 14l3.4-3.6"/></svg></div>
+                  <div class="settings-text"><h3>密码与安全</h3><p>启动与卸载密码保护、修改密码</p></div>
                   <div class="settings-arrow">›</div>
                 </div>
                 <div class="settings-item" onclick="app.showSoundSettings()">
@@ -697,11 +659,6 @@
                 <div class="settings-item" onclick="app.showFontSettings()">
                   <div class="settings-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19 10 5l6 14M6.5 14h7"/></svg></div>
                   <div class="settings-text"><h3>字体切换</h3><p>选择界面字体</p></div>
-                  <div class="settings-arrow">›</div>
-                </div>
-                <div class="settings-item" onclick="app.showBgmSettings()">
-                  <div class="settings-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></svg></div>
-                  <div class="settings-text"><h3>背景音乐</h3><p>开关与音量调节</p></div>
                   <div class="settings-arrow">›</div>
                 </div>
                 <div class="settings-item" onclick="app.showThemeStore()">
@@ -736,60 +693,110 @@
                 </div>
               </div>
 
-              <div id="about-software" class="hidden sub-page">
+              <div id="about-software" class="hidden sub-page about-page">
                 <button class="btn btn-back" onclick="app.backToSettings()">← 返回设置</button>
-                <div style="text-align:center;margin-bottom:14px;">
-                  <div class="brand-mark" style="width:44px;height:44px;border-radius:10px;font-size:20px;margin:0 auto 10px;">班</div>
-                  <h2 style="font-size:16px;margin:0 0 4px;">班级服务管理系统</h2>
-                  <div style="color:var(--text-3);font-size:12px;">Class Service Management System</div>
+
+                <div class="about-hero">
+                  <div class="about-hero-grid"></div>
+                  <div class="about-hero-glow"></div>
+                  <div class="about-hero-top">
+                    <span class="about-hero-chip">CLASS SERVICE</span>
+                    <span id="about-hero-code" class="about-hero-code">v3.9.0</span>
+                  </div>
+                  <div class="about-hero-name">CLASS<br>SERVICE MANAGER</div>
+                  <div class="about-hero-cn">班级服务管理系统</div>
                 </div>
-                <div class="about-info">
-                  <div class="about-row"><span class="about-label">制作者</span><span>高二3班 王大玮</span></div>
-                  <div class="about-row"><span class="about-label">当前版本</span><span id="about-version">3.8.7</span></div>
-                  <div class="about-copyright">版权由制作者所有<br>请勿侵权，侵权必究，拒绝盗版</div>
+
+                <div class="about-list">
+                  <div class="about-item">
+                    <div class="about-item-icon">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 20 7v10l-8 4-8-4V7Z"/><path d="M12 12v9M4 7l8 5 8-5"/></svg>
+                    </div>
+                    <div class="about-item-text"><h3>版本号</h3><p>当前安装的版本</p></div>
+                    <span id="about-version" class="about-item-value">v3.9.0</span>
+                  </div>
+
+                  <div id="about-changelog-toggle" class="about-item about-item-clickable" onclick="app.toggleAboutChangelog()">
+                    <div class="about-item-icon">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h10a2 2 0 0 1 2 2v16l-3-2-3 2-3-2-3 2V5a2 2 0 0 1 2-2Z"/><path d="M9 8h6M9 12h6"/></svg>
+                    </div>
+                    <div class="about-item-text"><h3>更新日志</h3><p>查看每个版本的变化</p></div>
+                    <svg class="about-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
+                  </div>
+                  <div id="about-changelog" class="about-changelog hidden"></div>
+
+                  <div class="about-item about-item-clickable" onclick="app.showSponsorSheet()">
+                    <div class="about-item-icon about-icon-heart">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.8 5.6a5.5 5.5 0 0 0-7.8 0L12 6.6l-1-1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 22l7.8-7.6 1-1a5.5 5.5 0 0 0 0-7.8Z"/></svg>
+                    </div>
+                    <div class="about-item-text"><h3>赞助开发者</h3><p>您的赞赏，定义价值</p></div>
+                    <span class="about-arrow">›</span>
+                  </div>
                 </div>
-                <div class="about-changelog-title">历史更新内容</div>
-                <div id="about-changelog" class="about-changelog"></div>
+
+                <div class="about-dev-title">关于开发者</div>
+                <div class="about-list">
+                  <div class="about-item about-item-clickable" onclick="app.showQqSheet()">
+                    <div class="about-item-icon about-icon-qq"><span>QQ</span></div>
+                    <div class="about-item-text"><h3>QQ</h3><p>联系开发者</p></div>
+                    <span class="about-arrow">›</span>
+                  </div>
+                </div>
+
+                <div class="about-copyright">制作者：高二3班 王大玮<br>版权由制作者所有 · 请勿侵权，侵权必究</div>
               </div>
 
-              <div id="change-password-form" class="hidden sub-page">
+              <div id="security-settings-form" class="hidden sub-page">
                 <button class="btn btn-back" onclick="app.backToSettings()">← 返回设置</button>
-                <h3>修改密码</h3>
-                <p>修改启动应用时使用的管理员密码（4-6 位数字）</p>
-                <div style="max-width:360px;">
-                  <label style="display:block;font-size:12px;color:var(--text-3);margin:10px 0 4px;">旧密码</label>
-                  <input id="old-password" type="password" maxlength="6" placeholder="请输入旧密码" style="width:100%;height:32px;padding:0 10px;">
-                  <label style="display:block;font-size:12px;color:var(--text-3);margin:12px 0 4px;">新密码</label>
-                  <input id="new-password" type="password" maxlength="6" placeholder="4-6 位数字" style="width:100%;height:32px;padding:0 10px;">
-                  <label style="display:block;font-size:12px;color:var(--text-3);margin:12px 0 4px;">确认新密码</label>
-                  <input id="confirm-password" type="password" maxlength="6" placeholder="再次输入新密码" style="width:100%;height:32px;padding:0 10px;">
-                  <button class="btn btn-success" style="margin-top:16px;width:100%;" onclick="app.submitChangePassword()">确认修改</button>
-                </div>
-              </div>
+                <h3>密码与安全</h3>
+                <p>一个密码同时保护软件启动和卸载，修改后立即生效。</p>
 
-              <div id="disable-password-form" class="hidden sub-page">
-                <button class="btn btn-back" onclick="app.backToSettings()">← 返回设置</button>
-                <h3><span id="toggle-pwd-icon">🔓</span> <span id="toggle-pwd-title">密码保护</span></h3>
-                <div id="toggle-pwd-status-box" class="password-status-box status-on">当前状态：读取中...</div>
-                <p id="toggle-pwd-desc">点击关闭密码保护</p>
-                <div id="disable-pwd-fields" style="max-width:360px;">
-                  <label style="display:block;font-size:12px;color:var(--text-3);margin:10px 0 4px;">输入当前密码以关闭保护</label>
-                  <input id="disable-password-input" type="password" maxlength="6" placeholder="请输入当前密码" style="width:100%;height:32px;padding:0 10px;">
-                  <button class="btn btn-danger" style="margin-top:14px;width:100%;" onclick="app.submitDisablePassword()">关闭密码保护</button>
-                  <button id="enable-pwd-btn" class="btn btn-success" style="margin-top:8px;width:100%;" onclick="app.enablePassword()">开启密码保护</button>
+                <div id="security-state-card" class="security-state-card">
+                  <div id="security-state-icon" class="security-state-icon">…</div>
+                  <div class="security-state-text">
+                    <div id="security-state-title" class="security-state-title">读取中…</div>
+                    <div id="security-state-desc" class="security-state-desc">正在获取当前保护状态</div>
+                  </div>
+                  <label class="switch">
+                    <input type="checkbox" id="security-enabled" onchange="app.onSecurityToggle(this.checked)">
+                    <span class="slider"></span>
+                  </label>
                 </div>
-              </div>
 
-              <div id="uninstall-password-form" class="hidden sub-page">
-                <button class="btn btn-back" onclick="app.backToSettings()">← 返回设置</button>
-                <h3>卸载密码</h3>
-                <div id="uninstall-pwd-status-box" class="password-status-box status-on">当前状态：读取中...</div>
-                <p id="uninstall-pwd-desc">开启后，卸载软件时需要输入密码验证</p>
-                <div style="max-width:360px;">
-                  <label style="display:block;font-size:12px;color:var(--text-3);margin:10px 0 4px;">输入当前密码以关闭卸载密码</label>
-                  <input id="uninstall-password-input" type="password" maxlength="6" placeholder="请输入当前密码" style="width:100%;height:32px;padding:0 10px;">
-                  <button class="btn btn-danger" style="margin-top:14px;width:100%;" onclick="app.submitDisableUninstallPassword()">关闭卸载密码</button>
-                  <button class="btn btn-success" style="margin-top:8px;width:100%;" onclick="app.enableUninstallPassword()">开启卸载密码</button>
+                <div class="security-card">
+                  <div class="security-card-head">
+                    <h4>修改密码</h4>
+                    <span>4–6 位纯数字</span>
+                  </div>
+                  <div class="security-fields">
+                    <label class="security-field">
+                      <span>当前密码</span>
+                      <input id="security-old-password" type="password" maxlength="6" placeholder="首次设置可留空" autocomplete="off">
+                    </label>
+                    <label class="security-field">
+                      <span>新密码</span>
+                      <input id="security-new-password" type="password" maxlength="6" placeholder="请输入 4–6 位数字" autocomplete="off">
+                    </label>
+                    <label class="security-field">
+                      <span>确认新密码</span>
+                      <input id="security-confirm-password" type="password" maxlength="6" placeholder="再次输入新密码" autocomplete="off">
+                    </label>
+                  </div>
+                  <button class="btn btn-primary security-submit" onclick="app.submitSecurityPassword()">保存新密码</button>
+                </div>
+
+                <div id="security-disable-card" class="security-card hidden">
+                  <div class="security-card-head">
+                    <h4>关闭密码保护</h4>
+                    <span>关闭后启动与卸载都不再验证密码</span>
+                  </div>
+                  <div class="security-fields">
+                    <label class="security-field">
+                      <span>当前密码</span>
+                      <input id="security-disable-password" type="password" maxlength="6" placeholder="请输入当前密码" autocomplete="off">
+                    </label>
+                  </div>
+                  <button class="btn btn-danger security-submit" onclick="app.submitDisableSecurity()">确认关闭密码保护</button>
                 </div>
               </div>
 
@@ -836,24 +843,6 @@
                 <div id="font-preview" class="font-preview">字体预览：班级服务管理系统 ABC123</div>
                 <button class="btn btn-success" onclick="app.saveFont()">保存字体</button>
               </div>
-
-              <div id="bgm-settings-form" class="hidden sub-page">
-                <button class="btn btn-back" onclick="app.backToSettings()">← 返回设置</button>
-                <h3>背景音乐</h3>
-                <div class="sound-toggle-row">
-                  <span>背景音乐</span>
-                  <label class="switch">
-                    <input type="checkbox" id="bgm-enabled">
-                    <span class="slider"></span>
-                  </label>
-                </div>
-                <label>背景音乐音量：<span id="bgm-vol-label">30</span>%</label>
-                <input type="range" id="bgm-volume" min="0" max="100" value="30" oninput="app.onBgmVolumeChange(this.value)">
-                <div style="display:flex;gap:8px;margin-top:8px;">
-                  <button class="btn btn-primary" onclick="app.testBgm()">试听</button>
-                  <button class="btn btn-success" onclick="app.saveBgmSettings()">保存设置</button>
-                </div>
-              </div>
             </div>
           </section>
 
@@ -863,7 +852,7 @@
               <div class="form-head">
                 <h2>数据备份与恢复</h2>
               </div>
-              <p>完整备份包含全部表格、学生名单、值日表、作业登记和界面偏好（不含任何密码），可导出到 U 盘或任意文件夹；恢复前会自动校验并保存当前数据快照。</p>
+              <p>完整备份包含全部表格、学生名单、作业登记和界面偏好（不含任何密码），可导出到 U 盘或任意文件夹；恢复前会自动校验并保存当前数据快照。</p>
               <div class="password-actions">
                 <button class="btn btn-success" onclick="app.doFullBackupExport()">导出到文件夹</button>
                 <button class="btn btn-primary" onclick="app.doFullBackupRestore()">校验并恢复</button>
@@ -993,7 +982,7 @@
           <svg viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </div>
         <h2>更新成功！</h2>
-        <p class="update-msg">已更新到 <span id="update-ver">v3.8.7</span></p>
+        <p class="update-msg">已更新到 <span id="update-ver">v3.9.0</span></p>
         <div class="update-changes" id="update-changes"></div>
         <p class="update-sub">感谢使用班级服务管理系统</p>
         <button class="btn btn-primary update-btn-glow" onclick="app.closeUpdateModal()">开始使用</button>
@@ -1008,9 +997,9 @@
         </div>
         <h2>发现新版本</h2>
         <div class="version-compare">
-          <div class="ver-box ver-old"><span class="ver-label">当前</span><span class="ver-num">v<span id="remote-update-cur">3.8.7</span></span></div>
+          <div class="ver-box ver-old"><span class="ver-label">当前</span><span class="ver-num">v<span id="remote-update-cur">3.9.0</span></span></div>
           <div class="ver-arrow">→</div>
-          <div class="ver-box ver-new"><span class="ver-label">最新</span><span class="ver-num">v<span id="remote-update-ver">3.8.7</span></span></div>
+          <div class="ver-box ver-new"><span class="ver-label">最新</span><span class="ver-num">v<span id="remote-update-ver">3.9.0</span></span></div>
         </div>
         <p style="color:var(--text-3);font-size:13px;margin:14px 0 0;">是否立即下载并安装更新？</p>
         <div style="display:flex;gap:8px;margin-top:14px;">
@@ -1059,7 +1048,7 @@
         <h2 style="text-align:center;">使用向导</h2>
         <div class="guide-body">
           <h3>进入软件</h3>
-          <p>打开软件需要输入管理员密码，初始密码为系统默认值。进入后可在「设置 → 修改密码」中改成自己的密码，也可在「密码保护」里关闭启动密码。</p>
+          <p>打开软件需要输入管理员密码，初始密码为系统默认值。进入后可在「设置 → 密码与安全」中修改密码、开启或关闭统一的启动与卸载密码保护。</p>
 
           <h3>开始新的表格</h3>
           <p>在首页点击「开始新的表格」，可选择三种表格：</p>
@@ -1076,7 +1065,7 @@
           <p>首页点击「管理表格」，上方有「排名表 / 座位表 / 成绩表」三个分类标签，可对已有表格进行编辑、打印和删除。</p>
 
           <h3>设置</h3>
-          <p>可修改密码、开关密码保护、调整点击音效和背景音乐的音量、切换中文/English、更换字体、切换界面风格。<b>数据备份、数据云同步、检查更新</b>也都在设置中，可在「关于软件」查看版本号和更新日志。</p>
+          <p>可修改密码、开关统一的启动与卸载密码保护、调整点击音效的音量、切换中文/English、更换字体、切换界面风格。<b>数据备份、数据云同步、检查更新</b>也都在设置中，可在「关于软件」查看版本号和更新日志。</p>
 
           <p class="guide-tip">如在使用中遇到问题或有建议，欢迎反馈给创作者。</p>
         </div>
@@ -1094,7 +1083,7 @@
         <p style="margin:0 0 10px;"><b>1.</b> 本软件为免费软件，仅供个人学习、班级管理使用。</p>
         <p style="margin:0 0 10px;"><b>2.</b> 您承诺不将本软件用于任何非法或违反道德的活动。</p>
         <p style="margin:0 0 10px;"><b>3.</b> 本软件作者不对因使用本软件产生的任何数据丢失或损坏负责。</p>
-        <p style="margin:0 0 10px;"><b>4.</b> 您的使用数据（如值日名单、作业记录）仅保存在本地，不会上传至任何服务器。</p>
+        <p style="margin:0 0 10px;"><b>4.</b> 您的使用数据（如学生名单、作业记录）仅保存在本地，不会上传至任何服务器。</p>
         <p style="margin:0 0 10px;"><b>5.</b> 软件更新时会自动检查新版本，有新版本时您可自主选择更新。</p>
         <p style="margin:0;color:#8a8a8a;font-size:12px;">（本协议最终解释权归作者所有）</p>
       </div>
@@ -1103,6 +1092,44 @@
         <button id="license-agree" style="padding:8px 32px;border:none;border-radius:4px;background:#0f6cbd;color:#fff;font-size:14px;cursor:pointer;">同意</button>
         <button id="license-disagree" style="padding:8px 32px;border:1px solid #d1d1d1;border-radius:4px;background:#fff;color:#616161;font-size:14px;cursor:pointer;">不同意</button>
       </div>
+    </div>
+  </div>
+
+  <!-- 赞助开发者弹窗 -->
+  <div id="sponsor-sheet" class="sheet-mask" onclick="app.closeSheet(event, 'sponsor-sheet')">
+    <div class="sheet-panel" onclick="event.stopPropagation()">
+      <div class="sheet-grabber"></div>
+      <div class="sheet-head">
+        <h3>赞助开发者</h3>
+        <button type="button" class="sheet-close" onclick="app.closeSheet(null, 'sponsor-sheet')">×</button>
+      </div>
+      <p class="sheet-slogan">您的赞赏，定义价值</p>
+      <p class="sheet-desc">如果这个软件帮到了你，欢迎扫码支持开发者，感谢每一份心意。</p>
+      <div class="sheet-qr-wrap">
+        <img src="assets/sponsor-qr.png" alt="微信收款码">
+      </div>
+      <p class="sheet-note">微信扫码 · 金额随意</p>
+    </div>
+  </div>
+
+  <!-- QQ 联系方式弹窗 -->
+  <div id="qq-sheet" class="sheet-mask" onclick="app.closeSheet(event, 'qq-sheet')">
+    <div class="sheet-panel" onclick="event.stopPropagation()">
+      <div class="sheet-grabber"></div>
+      <div class="sheet-head">
+        <h3>联系开发者</h3>
+        <button type="button" class="sheet-close" onclick="app.closeSheet(null, 'qq-sheet')">×</button>
+      </div>
+      <p class="sheet-desc">使用问题、功能建议或合作，都欢迎通过 QQ 找到我。</p>
+      <div class="qq-card">
+        <div class="about-item-icon about-icon-qq"><span>QQ</span></div>
+        <div class="qq-card-text">
+          <span>QQ 号</span>
+          <strong id="qq-number">3477837930</strong>
+        </div>
+        <button type="button" class="btn btn-primary qq-copy" onclick="app.copyQq()">复制 QQ 号</button>
+      </div>
+      <p class="sheet-note">添加好友时请备注来意</p>
     </div>
   </div>
 
