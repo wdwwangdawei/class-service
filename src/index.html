@@ -56,15 +56,19 @@
         </button>
 
         <div class="nav-group-label">扩展</div>
-        <button class="nav-item" data-page="homework" onclick="app.showHomeworkPage()">
+        <button class="nav-item" data-page="homework" data-feature="homework" onclick="app.showHomeworkPage()">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4"/><path d="M9 12h7M9 16h5"/></svg>
           <span>作业登记</span>
         </button>
-        <button class="nav-item" data-page="island" onclick="app.showIslandPage()">
+        <button class="nav-item" data-page="island" data-feature="island" onclick="app.showIslandPage()">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="8" width="19" height="8" rx="4"/><circle cx="7.5" cy="12" r="1.5" fill="currentColor" stroke="none"/><path d="M11.5 12h6"/></svg>
           <span>灵动岛</span>
         </button>
-        <button class="nav-item" data-page="grade" onclick="app.showRankSystem()">
+        <button class="nav-item" data-page="converter" data-feature="converter" onclick="app.showConverterPage()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4"/><path d="M10 12h5M10 16h3"/><path d="m16 14 2 2-2 2"/></svg>
+          <span>格式转换</span>
+        </button>
+        <button class="nav-item" data-page="grade" data-feature="grade" onclick="app.showRankSystem()">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2-5.5-2.9-5.5 2.9 1-6.2L3 9.6l6.2-.9Z"/></svg>
           <span>班级段位</span>
         </button>
@@ -77,6 +81,7 @@
           <span>设置</span>
         </button>
 
+        <div class="sidebar-edition" id="sidebar-edition" onclick="app.showActivationModal()">普通版 · 激活</div>
         <div class="sidebar-footer">
           制作者：高二3班 王大玮<br>
           版权归制作者所有
@@ -186,7 +191,7 @@
                         <span class="quick-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5.5" rx="8" ry="3"/><path d="M4 5.5v13c0 1.7 3.6 3 8 3s8-1.3 8-3v-13"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg></span>
                         <span class="quick-text"><b>备份数据</b><small>已自动保留 <span id="home-backup-count">0</span> 份</small></span>
                       </button>
-                      <button class="quick-tile" onclick="app.showHomeworkPage()">
+                      <button class="quick-tile" data-feature="homework" onclick="app.showHomeworkPage()">
                         <span class="quick-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4"/><path d="M9 12h7M9 16h5"/></svg></span>
                         <span class="quick-text"><b>作业登记</b><small>记录未交名单</small></span>
                       </button>
@@ -634,6 +639,39 @@
             </div>
           </section>
 
+          <!-- 格式转换 -->
+          <section id="converter-page" class="section">
+            <div class="form-card">
+              <div class="form-head">
+                <h2>格式转换</h2>
+                <p>把 Excel / CSV 文件转换为 Excel、CSV 或 PDF，支持多工作表。</p>
+              </div>
+              <button class="converter-picker" onclick="app.pickConverterFile()">
+                <span class="converter-picker-icon">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4"/><path d="M10 12h5M10 16h3"/></svg>
+                </span>
+                <span class="converter-picker-text">
+                  <b id="converter-file-name">点击选择要转换的文件</b>
+                  <small id="converter-file-meta">支持 .xlsx / .xls / .csv</small>
+                </span>
+                <span class="converter-picker-arrow">›</span>
+              </button>
+              <div class="converter-row">
+                <label for="converter-output">输出格式</label>
+                <select id="converter-output">
+                  <option value="xlsx">Excel 工作簿（.xlsx）</option>
+                  <option value="csv">CSV 文件（.csv）</option>
+                  <option value="pdf">PDF 文件（.pdf）</option>
+                </select>
+              </div>
+              <div class="converter-actions">
+                <button class="btn btn-primary" id="converter-run-btn" onclick="app.runConverter()">开始转换</button>
+              </div>
+              <div id="converter-status" class="converter-status"></div>
+              <div class="converter-note">多工作表导出 CSV 时，第一个工作表保存为所选文件，其余工作表会按「文件名-序号-工作表名」分别保存到同一目录。PDF 会保留所有工作表。</div>
+            </div>
+          </section>
+
           <!-- 设置 -->
           <section id="password-manage" class="section">
             <div class="form-card">
@@ -641,6 +679,11 @@
                 <h2>设置</h2>
               </div>
               <div id="settings-menu" class="settings-list">
+                <div class="settings-item" onclick="app.showActivationModal()">
+                  <div class="settings-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.4-3 8-7 10-4-2-7-5.6-7-10V6Z"/><path d="M12 8v5M12 16h.01"/></svg></div>
+                  <div class="settings-text"><h3>版本与激活</h3><p id="settings-edition">普通版 · 未激活</p></div>
+                  <div class="settings-arrow">›</div>
+                </div>
                 <div class="settings-item" onclick="app.showSecuritySettings()">
                   <div class="settings-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.4-3 8-7 10-4-2-7-5.6-7-10V6Z"/><path d="M9.5 12.2 11.2 14l3.4-3.6"/></svg></div>
                   <div class="settings-text"><h3>密码与安全</h3><p>启动与卸载密码保护、修改密码</p></div>
@@ -714,6 +757,14 @@
                     </div>
                     <div class="about-item-text"><h3>版本号</h3><p>当前安装的版本</p></div>
                     <span id="about-version" class="about-item-value">v3.9.5</span>
+                  </div>
+
+                  <div class="about-item about-item-clickable" onclick="app.showActivationModal()" title="点击查看各版本功能">
+                    <div class="about-item-icon">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.4-3 8-7 10-4-2-7-5.6-7-10V6Z"/><path d="M9 12h6"/></svg>
+                    </div>
+                    <div class="about-item-text"><h3>授权版本</h3><p>当前版本与到期时间</p></div>
+                    <span id="about-edition" class="about-item-value">普通版</span>
                   </div>
 
                   <div id="about-changelog-toggle" class="about-item about-item-clickable" onclick="app.toggleAboutChangelog()">
@@ -1103,7 +1154,7 @@
       <h2 style="margin:0 0 14px;color:#17191e;font-size:18px;font-weight:600;letter-spacing:-.01em;text-align:center;">欢迎使用“班级服务管理系统”</h2>
       <p style="margin:0 0 10px;color:#5b6270;font-size:13px;line-height:1.7;">在使用本软件前，请您仔细阅读以下条款：</p>
       <div style="flex:1;overflow-y:auto;border:1px solid #e8eaef;border-radius:10px;padding:12px 14px;margin-bottom:14px;font-size:13px;line-height:1.8;color:#3a3f4a;background:#fbfbfc;">
-        <p style="margin:0 0 10px;"><b>1.</b> 本软件为免费软件，仅供个人学习、班级管理使用。</p>
+        <p style="margin:0 0 10px;"><b>1.</b> 本软件基础功能免费，专业版及专业版 Pro 功能需激活后使用，激活码仅在本机离线校验。</p>
         <p style="margin:0 0 10px;"><b>2.</b> 您承诺不将本软件用于任何非法或违反道德的活动。</p>
         <p style="margin:0 0 10px;"><b>3.</b> 本软件作者不对因使用本软件产生的任何数据丢失或损坏负责。</p>
         <p style="margin:0 0 10px;"><b>4.</b> 您的使用数据（如学生名单、作业记录）仅保存在本地，不会上传至任何服务器。</p>
@@ -1115,6 +1166,77 @@
         <button id="license-agree" style="padding:8px 32px;border:none;border-radius:4px;background:#0f6cbd;color:#fff;font-size:14px;cursor:pointer;">同意</button>
         <button id="license-disagree" style="padding:8px 32px;border:1px solid #d1d1d1;border-radius:4px;background:#fff;color:#616161;font-size:14px;cursor:pointer;">不同意</button>
       </div>
+    </div>
+  </div>
+
+  <!-- 激活弹窗 -->
+  <div id="activation-modal" class="activation-mask hidden" onclick="app.closeActivationModal(event)">
+    <div class="activation-card" onclick="event.stopPropagation()">
+      <div class="activation-head">
+        <div>
+          <h2>激活班级服务管理系统</h2>
+          <p>当前版本：<b id="activation-current">普通版</b></p>
+          <p id="activation-expiry" class="activation-expiry"></p>
+        </div>
+        <button type="button" class="activation-x" onclick="app.closeActivationModal()">×</button>
+      </div>
+      <div id="activation-required" class="activation-required hidden"></div>
+      <label class="activation-label" for="activation-code">激活码</label>
+      <input type="text" id="activation-code" class="activation-code" spellcheck="false" autocomplete="off" placeholder="例如：PRO14-XXXX">
+      <div id="activation-error" class="activation-error"></div>
+      <div class="activation-actions">
+        <button type="button" class="btn btn-sm" onclick="app.closeActivationModal()">取消</button>
+        <button type="button" class="btn btn-primary btn-sm" onclick="app.activateLicense()">激活</button>
+      </div>
+      <div class="activation-editions">
+        <div class="activation-editions-head">
+          <b>各版本功能</b>
+          <span>激活后立即生效</span>
+        </div>
+        <div class="edition-grid">
+          <div class="edition-card">
+            <div class="edition-card-head"><b>普通版</b><em>免费</em></div>
+            <ul>
+              <li>班级量化表</li>
+              <li>座位表</li>
+              <li>成绩排名</li>
+              <li>学生名单</li>
+              <li>数据备份与设置</li>
+            </ul>
+          </div>
+          <div class="edition-card">
+            <div class="edition-card-head"><b>专业版</b><em>需激活</em></div>
+            <ul>
+              <li>普通版全部功能</li>
+              <li>班级段位</li>
+              <li>作业登记</li>
+            </ul>
+          </div>
+          <div class="edition-card edition-card-pro">
+            <div class="edition-card-head"><b>专业版 Pro</b><em>需激活</em></div>
+            <ul>
+              <li>专业版全部功能</li>
+              <li>桌面灵动岛</li>
+              <li>格式转换（Excel / CSV / PDF）</li>
+            </ul>
+          </div>
+        </div>
+        <div class="activation-duration-tip">支持激活码时长：14 天、1 个月、6 个月、1 年、永久</div>
+      </div>
+      <div class="activation-tip">激活码末尾带 4 位随机后缀，输入时忽略大小写，横线和空格可省略。只在本机离线校验，到期后专业功能会自动隐藏，可输入新激活码续期。</div>
+    </div>
+  </div>
+
+  <!-- 激活成功过渡页 -->
+  <div id="activation-transition" class="activation-mask hidden">
+    <div class="activation-transition-card">
+      <div class="activation-transition-badge">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.4-3 8-7 10-4-2-7-5.6-7-10V6Z"/><path d="m9 12 2 2 4-4"/></svg>
+      </div>
+      <h2 id="activation-transition-title">正在启用专业版功能</h2>
+      <p id="activation-transition-sub">正在验证许可证并应用新功能…</p>
+      <div class="activation-progress"><span id="activation-progress-bar"></span></div>
+      <div class="activation-transition-note">激活完成后会自动进入首页</div>
     </div>
   </div>
 

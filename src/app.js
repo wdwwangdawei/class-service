@@ -148,6 +148,207 @@ window.app = {
     }
     this.applyFont();
     this.applyTheme(this.themeSkin || 'default', true);
+    await this.loadLicenseStatus();
+    if (!this.licenseWatchStarted) {
+      this.licenseWatchStarted = true;
+      this.licenseRefreshTimer = setInterval(() => { this.loadLicenseStatus(); }, 10 * 60 * 1000);
+      window.addEventListener('focus', () => { this.loadLicenseStatus(); });
+    }
+  },
+
+  // ===== 版本与激活 =====
+  licenseInfo: {
+    edition: 'normal',
+    label: '普通版',
+    level: 0,
+    activated: false,
+    features: ['manage', 'roster', 'seat', 'score', 'backup', 'settings'],
+    expiresAt: '',
+    duration: '',
+    durationLabel: '',
+    permanent: false,
+    remainingDays: 0
+  },
+
+  hasFeature(feature) {
+    var info = this.licenseInfo || {};
+    var features = info.features || [];
+    return features.indexOf(feature) !== -1;
+  },
+
+  async loadLicenseStatus() {
+    try {
+      var info = await window.electronAPI.getLicenseStatus();
+      if (info && info.features) this.licenseInfo = info;
+    } catch (e) {
+      console.warn('读取授权状态失败', e);
+    }
+    this.applyLicenseUI();
+  },
+
+  formatLicenseDate(iso) {
+    if (!iso) return '';
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  },
+
+  licenseDetailText(info) {
+    info = info || {};
+    if (!info.activated) {
+      if (info.expired) {
+        return (info.expiredLabel || '专业版') + ' · 已过期' + (info.expiresAt ? '（' + this.formatLicenseDate(info.expiresAt) + '）' : '');
+      }
+      if (info.invalidLicense) return '授权异常 · 请重新激活';
+      return '普通版 · 未激活';
+    }
+    if (info.permanent) return info.label + ' · 永久有效';
+    if (info.expiresAt) {
+      return info.label + ' · 剩余 ' + info.remainingDays + ' 天（' + this.formatLicenseDate(info.expiresAt) + ' 到期）';
+    }
+    return info.label;
+  },
+
+  licenseSidebarText(info) {
+    info = info || {};
+    if (!info.activated) {
+      if (info.expired) return '已过期 · 续期';
+      if (info.invalidLicense) return '授权异常 · 激活';
+      return '普通版 · 激活';
+    }
+    if (info.permanent) return info.label + ' · 永久';
+    return info.label + ' · ' + (info.remainingDays || 0) + '天';
+  },
+
+  applyLicenseUI() {
+    var info = this.licenseInfo || {};
+    var features = info.features || [];
+    document.querySelectorAll('[data-feature]').forEach(function (el) {
+      var feature = el.getAttribute('data-feature');
+      if (feature) el.classList.toggle('hidden', features.indexOf(feature) === -1);
+    });
+    var sidebar = document.getElementById('sidebar-edition');
+    if (sidebar) {
+      sidebar.textContent = this.licenseSidebarText(info);
+      sidebar.title = this.licenseDetailText(info);
+    }
+    var settingsEl = document.getElementById('settings-edition');
+    if (settingsEl) settingsEl.textContent = this.licenseDetailText(info);
+    var aboutEl = document.getElementById('about-edition');
+    if (aboutEl) aboutEl.textContent = this.licenseDetailText(info);
+    var currentEl = document.getElementById('activation-current');
+    if (currentEl) currentEl.textContent = info.activated ? info.label : (info.expired ? (info.expiredLabel + '（已过期）') : '普通版');
+    var expiryEl = document.getElementById('activation-expiry');
+    if (expiryEl) expiryEl.textContent = info.activated ? this.licenseDetailText(info) : '';
+    var pageFeatureMap = {
+      'rank-system': 'grade',
+      'homework-page': 'homework',
+      'island-page': 'island',
+      'converter-page': 'converter'
+    };
+    var currentFeature = pageFeatureMap[this.currentSection];
+    if (currentFeature && !this.hasFeature(currentFeature)) {
+      this.showMainMenu();
+    }
+  },
+
+  showActivationModal(requiredFeature) {
+    var info = this.licenseInfo || {};
+    var modal = document.getElementById('activation-modal');
+    var requiredEl = document.getElementById('activation-required');
+    var errorEl = document.getElementById('activation-error');
+    var codeEl = document.getElementById('activation-code');
+    var currentEl = document.getElementById('activation-current');
+    var expiryEl = document.getElementById('activation-expiry');
+    if (!modal) return;
+    if (currentEl) currentEl.textContent = info.activated ? info.label : (info.expired ? (info.expiredLabel + '（已过期）') : '普通版');
+    if (expiryEl) expiryEl.textContent = info.activated ? this.licenseDetailText(info) : (info.expired ? '授权已到期，输入新激活码即可续期' : '');
+    if (requiredEl) {
+      if (requiredFeature) {
+        requiredEl.textContent = '「' + requiredFeature + '」需要激活对应版本后使用，你可以在下方查看各版本功能。';
+        requiredEl.classList.remove('hidden');
+      } else {
+        requiredEl.classList.add('hidden');
+      }
+    }
+    if (errorEl) errorEl.textContent = '';
+    if (codeEl) codeEl.value = '';
+    modal.classList.remove('hidden');
+    if (codeEl) setTimeout(function () { codeEl.focus(); }, 80);
+  },
+
+  closeActivationModal(event) {
+    if (event && event.target !== event.currentTarget) return;
+    var modal = document.getElementById('activation-modal');
+    if (modal) modal.classList.add('hidden');
+  },
+
+  async activateLicense() {
+    if (this.activatingLicense) return;
+    var info = this.licenseInfo || {};
+    var codeEl = document.getElementById('activation-code');
+    var errorEl = document.getElementById('activation-error');
+    var code = codeEl ? codeEl.value.trim() : '';
+    if (!code) {
+      if (errorEl) errorEl.textContent = '请先输入激活码';
+      return;
+    }
+    if (errorEl) errorEl.textContent = '';
+    this.activatingLicense = true;
+    var submitBtn = document.querySelector('#activation-modal .activation-actions .btn-primary');
+    if (submitBtn) submitBtn.disabled = true;
+    try {
+      var result = await window.electronAPI.activateLicense(code);
+      if (!result || !result.success) {
+        if (errorEl) errorEl.textContent = (result && result.error) || '激活失败，请检查激活码';
+        return;
+      }
+      this.licenseInfo = result;
+      this.closeActivationModal();
+      this.applyLicenseUI();
+      if (result.downgradedToNormal) {
+        this.showMainMenu();
+        this.showToast('已切换为普通版，专业功能已隐藏', 'ok');
+        return;
+      }
+      this.playActivationTransition(result);
+    } catch (e) {
+      if (errorEl) errorEl.textContent = '激活失败：' + (e && e.message ? e.message : e);
+    } finally {
+      this.activatingLicense = false;
+      if (submitBtn) submitBtn.disabled = false;
+    }
+  },
+
+  playActivationTransition(info) {
+    var overlay = document.getElementById('activation-transition');
+    var title = document.getElementById('activation-transition-title');
+    var sub = document.getElementById('activation-transition-sub');
+    var bar = document.getElementById('activation-progress-bar');
+    if (!overlay) return;
+    if (title) title.textContent = '正在启用' + (info.label || '新版本') + '功能';
+    if (sub) {
+      sub.textContent = info.permanent
+        ? '正在验证许可证并应用永久授权…'
+        : '授权有效期至 ' + this.formatLicenseDate(info.expiresAt) + '，正在应用新功能…';
+    }
+    if (bar) bar.style.width = '0%';
+    overlay.classList.remove('hidden');
+    requestAnimationFrame(function () {
+      if (bar) bar.style.width = '100%';
+    });
+    var self = this;
+    setTimeout(function () {
+      overlay.classList.add('hidden');
+      self.applyLicenseUI();
+      self.showMainMenu();
+    }, 1900);
+  },
+
+  requireFeature(feature, featureLabel) {
+    if (this.hasFeature(feature)) return true;
+    this.showActivationModal(featureLabel || '该功能');
+    return false;
   },
 
   // 当前设置
@@ -1140,6 +1341,7 @@ window.app = {
       if (id === 'roster-page') title.textContent = '学生名单';
       if (id === 'homework-page') title.textContent = '作业登记';
       if (id === 'island-page') title.textContent = '灵动岛';
+      if (id === 'converter-page') title.textContent = '格式转换';
     }
     this.updateNav(id);
     this.applyLanguage();
@@ -1162,6 +1364,7 @@ window.app = {
       'roster-page': 'roster',
       'homework-page': 'homework',
       'island-page': 'island',
+      'converter-page': 'converter',
       'password-lock': ''
     };
     var page = pageMap[sectionId] || '';
@@ -3707,6 +3910,7 @@ window.app = {
   // ===== 班级段位系统 =====  rankData: { students: [], exams: [] },
 
   async showRankSystem() {
+    if (!this.requireFeature('grade', '班级段位')) return;
     this.showSection('rank-system');
     try {
       this.rankData = await window.electronAPI.rankGet();
@@ -5377,6 +5581,7 @@ window.app = {
   toggleIsland() {},
 
   showIslandPage() {
+    if (!this.requireFeature('island', '灵动岛')) return;
     this.showSection('island-page');
     this.loadIslandSettings();
   },
@@ -5843,8 +6048,90 @@ window.app = {
   hwStudentNames: [],
 
   async showHomeworkPage() {
+    if (!this.requireFeature('homework', '作业登记')) return;
     this.showSection('homework-page');
     await this.loadHomeworkPage();
+  },
+
+  // ===== 格式转换（专业版 Pro） =====
+  converterFile: null,
+
+  showConverterPage() {
+    if (!this.requireFeature('converter', '格式转换')) return;
+    this.showSection('converter-page');
+    this.renderConverterFile();
+  },
+
+  renderConverterFile() {
+    var nameEl = document.getElementById('converter-file-name');
+    var metaEl = document.getElementById('converter-file-meta');
+    if (!nameEl || !metaEl) return;
+    if (!this.converterFile) {
+      nameEl.textContent = '点击选择要转换的文件';
+      metaEl.textContent = '支持 .xlsx / .xls / .csv';
+      return;
+    }
+    nameEl.textContent = this.converterFile.name || '已选择文件';
+    metaEl.textContent = (this.converterFile.ext || '').toUpperCase() + ' · ' + this.formatConverterSize(this.converterFile.size || 0);
+  },
+
+  formatConverterSize(bytes) {
+    var size = Number(bytes) || 0;
+    if (size < 1024) return size + ' B';
+    if (size < 1024 * 1024) return (size / 1024).toFixed(1) + ' KB';
+    return (size / 1024 / 1024).toFixed(2) + ' MB';
+  },
+
+  setConverterStatus(text, type) {
+    var el = document.getElementById('converter-status');
+    if (!el) return;
+    el.textContent = text || '';
+    el.className = 'converter-status' + (type ? ' ' + type : '');
+  },
+
+  async pickConverterFile() {
+    try {
+      var result = await window.electronAPI.converterPickFile();
+      if (!result || !result.success || !result.file) return;
+      this.converterFile = result.file;
+      this.renderConverterFile();
+      this.setConverterStatus('');
+    } catch (e) {
+      this.setConverterStatus('选择文件失败：' + (e && e.message ? e.message : e), 'error');
+    }
+  },
+
+  async runConverter() {
+    if (!this.requireFeature('converter', '格式转换')) return;
+    if (!this.converterFile || !this.converterFile.path) {
+      this.setConverterStatus('请先选择要转换的文件', 'error');
+      return;
+    }
+    var outputEl = document.getElementById('converter-output');
+    var btn = document.getElementById('converter-run-btn');
+    var outputFormat = outputEl ? outputEl.value : 'xlsx';
+    if (btn) { btn.disabled = true; btn.textContent = '正在转换…'; }
+    this.setConverterStatus('正在转换，请稍候…', 'loading');
+    try {
+      var result = await window.electronAPI.converterRun({
+        filePath: this.converterFile.path,
+        outputFormat: outputFormat
+      });
+      if (!result || !result.success) {
+        if (result && result.canceled) {
+          this.setConverterStatus('');
+        } else {
+          this.setConverterStatus((result && result.error) || '转换失败', 'error');
+        }
+        return;
+      }
+      var extra = result.sheets > 1 ? '，共 ' + result.sheets + ' 个工作表' : '';
+      this.setConverterStatus('转换完成，已保存到：' + result.path + extra, 'success');
+    } catch (e) {
+      this.setConverterStatus('转换失败：' + (e && e.message ? e.message : e), 'error');
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = '开始转换'; }
+    }
   },
 
   async loadHomeworkPage() {
@@ -6135,21 +6422,25 @@ window.app = {
         rosterCount = ((roster && roster.students) || []).length;
       } catch (e) { /* ignore */ }
       try {
-        var hw = await window.electronAPI.homeworkGet();
-        var recs = (hw && hw.records) || [];
-        hwCount = recs.length;
-        if (recs.length) {
-          var sortedRecs = recs.slice().sort(function (a, b) {
-            return String(b.created_at || b.date || '').localeCompare(String(a.created_at || a.date || ''));
-          });
-          hwMissingCount = (sortedRecs[0].missing || []).length;
+        if (this.hasFeature('homework')) {
+          var hw = await window.electronAPI.homeworkGet();
+          var recs = (hw && hw.records) || [];
+          hwCount = recs.length;
+          if (recs.length) {
+            var sortedRecs = recs.slice().sort(function (a, b) {
+              return String(b.created_at || b.date || '').localeCompare(String(a.created_at || a.date || ''));
+            });
+            hwMissingCount = (sortedRecs[0].missing || []).length;
+          }
         }
       } catch (e) { /* ignore */ }
       var modEl = document.getElementById('dash-modules');
       if (modEl) {
-        modEl.innerHTML =
-          '<button class="dash-module" onclick="app.showRosterPage()"><span class="dash-module-ico ico-blue">人</span><span class="dash-module-text"><b>学生名单</b><small>' + (rosterCount ? rosterCount + ' 名学生' : '尚未添加') + '</small></span></button>' +
-          '<button class="dash-module" onclick="app.showHomeworkPage()"><span class="dash-module-ico ico-amber">作</span><span class="dash-module-text"><b>作业登记</b><small>' + (hwCount ? hwCount + ' 条记录 · 最近未交 ' + hwMissingCount + ' 人' : '暂无记录') + '</small></span></button>';
+        var modulesHtml = '<button class="dash-module" onclick="app.showRosterPage()"><span class="dash-module-ico ico-blue">人</span><span class="dash-module-text"><b>学生名单</b><small>' + (rosterCount ? rosterCount + ' 名学生' : '尚未添加') + '</small></span></button>';
+        if (this.hasFeature('homework')) {
+          modulesHtml += '<button class="dash-module" onclick="app.showHomeworkPage()"><span class="dash-module-ico ico-amber">作</span><span class="dash-module-text"><b>作业登记</b><small>' + (hwCount ? hwCount + ' 条记录 · 最近未交 ' + hwMissingCount + ' 人' : '暂无记录') + '</small></span></button>';
+        }
+        modEl.innerHTML = modulesHtml;
       }
     } catch (e) {
       console.warn('看板加载失败', e);

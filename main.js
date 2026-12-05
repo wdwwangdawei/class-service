@@ -34,7 +34,220 @@ const RANK_FILE = path.join(DATA_DIR, 'rank.json');
 const ROSTER_FILE = path.join(DATA_DIR, 'roster.json');
 const DUTY_FILE = path.join(DATA_DIR, 'duty.json');
 const HOMEWORK_FILE = path.join(DATA_DIR, 'homework.json');
+const LICENSE_FILE = path.join(DATA_DIR, 'license.json');
 
+// ===== 版本与激活 =====
+// 使用固定短激活码：应用内只保存激活码的 SHA-256 校验值，不保存明文码，也不需要私钥文件。
+const LICENSE_CODE_HASHES = {
+  'da550ecd4780620f7b1e81d06f278af5fec25f55bb2263acaacf5983a5b12ca8': { edition: 'professional', duration: '14d' },
+  'cd2c4986cf8cdc679c5cf58f84b276b5207e86082e0169303c2223c7c3e5ab4b': { edition: 'professional', duration: '1m' },
+  '726d72f8d857e3f2c0dbffd164e79641ee81db6a830d1242fb8ad4f8d54f87ec': { edition: 'professional', duration: '6m' },
+  '36625525374e7ff71f5c687431f516d0c354b433a8bf4e968a8c9d4e992e2225': { edition: 'professional', duration: '1y' },
+  'f2a913afa4933f9c0952ffee6679d41f831d955c261f4d9d62ff72196982e731': { edition: 'professional', duration: 'permanent' },
+  '837f7e72ec7854582d4b55097016a2d349189496e7232e7d0cd3853f48b0d9fd': { edition: 'pro', duration: '14d' },
+  '03087bc844fec4e959d8b64b9ffb89c525000b84dc5f1aeacc9a5f831478678a': { edition: 'pro', duration: '1m' },
+  'ae67b889a23cb14dcee47b8c328b5774137cb65040a5d7298f88bbacfdcfb2bb': { edition: 'pro', duration: '6m' },
+  '6ae577cd71a755f6b107f9ef27277f01bcc46125f56a109e5d7485fac3f04a44': { edition: 'pro', duration: '1y' },
+  'e344579b11d164468ec12821661c89966bd17ea00e1c54c9bbc0db0762ee40ed': { edition: 'pro', duration: 'permanent' },
+  '8cc8d0d95743fe8894b3c6bc307c731a990d9e95c06c2312dfab588f703aa63f': { edition: 'normal', duration: 'permanent' }
+};
+const BASE_FEATURES = ['manage', 'roster', 'seat', 'score', 'backup', 'settings'];
+const EDITION_META = {
+  normal: { label: '普通版', level: 0, features: BASE_FEATURES.slice() },
+  professional: { label: '专业版', level: 1, features: BASE_FEATURES.concat(['grade', 'homework']) },
+  pro: { label: '专业版 Pro', level: 2, features: BASE_FEATURES.concat(['grade', 'homework', 'island', 'converter']) }
+};
+const FEATURE_REQUIRED_EDITION = {
+  grade: '专业版',
+  homework: '专业版',
+  island: '专业版 Pro',
+  converter: '专业版 Pro'
+};
+const LICENSE_DURATION_META = {
+  '14d': { label: '14 天', days: 14 },
+  '1m': { label: '1 个月', months: 1 },
+  '6m': { label: '6 个月', months: 6 },
+  '1y': { label: '1 年', months: 12 },
+  'permanent': { label: '永久', permanent: true }
+};
+
+function durationLabel(duration) {
+  const meta = LICENSE_DURATION_META[duration];
+  return meta ? meta.label : '';
+}
+
+function addMonths(baseMs, months) {
+  const d = new Date(baseMs);
+  const day = d.getDate();
+  d.setDate(1);
+  d.setMonth(d.getMonth() + months);
+  const lastDay = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+  d.setDate(Math.min(day, lastDay));
+  return d.getTime();
+}
+
+function expirationFromActivation(activatedAtMs, duration) {
+  const meta = LICENSE_DURATION_META[duration];
+  if (!meta) return null;
+  if (meta.permanent) return null;
+  if (meta.days) return activatedAtMs + meta.days * 86400000;
+  return addMonths(activatedAtMs, meta.months);
+}
+
+function normalLicenseInfo(extra) {
+  const meta = EDITION_META.normal;
+  return Object.assign({
+    edition: 'normal',
+    label: meta.label,
+    level: meta.level,
+    activated: false,
+    features: meta.features.slice(),
+    expiresAt: '',
+    duration: '',
+    durationLabel: '',
+    permanent: false,
+    remainingDays: 0
+  }, extra || {});
+}
+
+function normalizeLicenseCode(code) {
+  return String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
+function parseLicenseCode(code) {
+  const text = String(code || '').trim();
+  if (!text) return { valid: false, error: '请先输入激活码' };
+  if (text.length > 64) return { valid: false, error: '激活码格式不正确' };
+  const normalized = normalizeLicenseCode(text);
+  if (normalized.length < 3 || normalized.length > 32) {
+    return { valid: false, error: '激活码格式不正确' };
+  }
+  const digest = crypto.createHash('sha256').update(normalized).digest('hex');
+  const entry = LICENSE_CODE_HASHES[digest];
+  if (!entry) {
+    return { valid: false, error: '激活码无效，请检查是否输入完整' };
+  }
+  if (!EDITION_META[entry.edition]) {
+    return { valid: false, error: '激活码版本信息无效' };
+  }
+  if (!LICENSE_DURATION_META[entry.duration]) {
+    return { valid: false, error: '激活码有效期信息无效' };
+  }
+  return { valid: true, edition: entry.edition, duration: entry.duration };
+}
+
+function readStoredLicenseData() {
+  try {
+    const raw = fs.readFileSync(LICENSE_FILE, 'utf8');
+    const data = JSON.parse(raw);
+    return {
+      code: typeof data.code === 'string' ? data.code : '',
+      activatedAt: typeof data.activatedAt === 'string' ? data.activatedAt : '',
+      expiresAt: typeof data.expiresAt === 'string' ? data.expiresAt : ''
+    };
+  } catch (e) {
+    return { code: '', activatedAt: '', expiresAt: '' };
+  }
+}
+
+function getLicenseInfo() {
+  const stored = readStoredLicenseData();
+  if (!stored.code) return normalLicenseInfo();
+  const result = parseLicenseCode(stored.code);
+  if (!result.valid) {
+    return normalLicenseInfo({ invalidLicense: true, licenseError: result.error });
+  }
+  const meta = EDITION_META[result.edition];
+  const activatedAtMs = Date.parse(stored.activatedAt) || Date.now();
+  const expiresMs = expirationFromActivation(activatedAtMs, result.duration);
+  const base = {
+    duration: result.duration,
+    durationLabel: durationLabel(result.duration),
+    permanent: result.duration === 'permanent',
+    expiresAt: expiresMs ? new Date(expiresMs).toISOString() : '',
+    activatedAt: new Date(activatedAtMs).toISOString()
+  };
+  if (expiresMs && Date.now() > expiresMs) {
+    return normalLicenseInfo(Object.assign({}, base, {
+      expired: true,
+      expiredEdition: result.edition,
+      expiredLabel: meta.label,
+      licenseError: '授权已到期'
+    }));
+  }
+  return Object.assign({
+    edition: result.edition,
+    label: meta.label,
+    level: meta.level,
+    activated: true,
+    features: meta.features.slice(),
+    remainingDays: expiresMs ? Math.max(0, Math.ceil((expiresMs - Date.now()) / 86400000)) : 0
+  }, base);
+}
+
+function hasFeature(feature) {
+  return getLicenseInfo().features.indexOf(feature) !== -1;
+}
+
+function licenseDenied(feature) {
+  const required = FEATURE_REQUIRED_EDITION[feature] || '付费版';
+  return {
+    success: false,
+    licenseRequired: true,
+    requiredEdition: required,
+    error: '该功能需要「' + required + '」授权后使用'
+  };
+}
+
+function activateLicense(code) {
+  const result = parseLicenseCode(code);
+  if (!result.valid) return { success: false, error: result.error };
+  if (result.edition === 'normal') {
+    try {
+      if (fs.existsSync(LICENSE_FILE)) fs.unlinkSync(LICENSE_FILE);
+    } catch (e) {
+      return { success: false, error: '切换普通版失败：' + e.message };
+    }
+    removeIslandSurfaces();
+    return Object.assign({ success: true, downgradedToNormal: true }, getLicenseInfo());
+  }
+  const current = getLicenseInfo();
+  const nextMeta = EDITION_META[result.edition];
+  if (nextMeta.level < current.level) {
+    return { success: false, error: '该激活码版本低于当前版本，无需降级激活' };
+  }
+  const now = Date.now();
+  const expiresMs = expirationFromActivation(now, result.duration);
+  if (current.activated && current.edition === result.edition) {
+    const currentMs = current.permanent ? Infinity : Date.parse(current.expiresAt);
+    const nextMs = expiresMs === null ? Infinity : expiresMs;
+    if (Number.isFinite(currentMs) && Number.isFinite(nextMs) && nextMs <= currentMs + 60000) {
+      return { success: false, error: '新激活码有效期不长于当前授权，无需重复激活' };
+    }
+    if (currentMs === Infinity) {
+      return { success: false, error: '当前已是永久授权，无需重复激活' };
+    }
+  }
+  try {
+    ensureDataDir();
+    fs.writeFileSync(LICENSE_FILE, JSON.stringify({
+      code: normalizeLicenseCode(code),
+      activatedAt: new Date(now).toISOString(),
+      expiresAt: expiresMs ? new Date(expiresMs).toISOString() : null,
+      duration: result.duration
+    }, null, 2), 'utf8');
+    const info = getLicenseInfo();
+    if (info.features.indexOf('island') !== -1) {
+      fullscreenWatcherStopped = false;
+      createIslandWindow();
+      createIslandTray();
+      startFullscreenWatcher();
+    }
+    return Object.assign({ success: true }, info);
+  } catch (e) {
+    return { success: false, error: '激活信息保存失败：' + e.message };
+  }
+}
 // 兼容旧版本：如果旧位置有数据，自动迁移
 function migrateOldData() {
   // 1) 旧版：数据放在 exe 同级的 data 目录
@@ -1078,6 +1291,10 @@ ipcMain.handle('remove-row', (event, tableId) => {
 
 ipcMain.handle('get-week-labels', () => WEEK_LABELS);
 
+// ===== 激活相关 IPC =====
+ipcMain.handle('get-license-status', () => getLicenseInfo());
+ipcMain.handle('activate-license', (event, code) => activateLicense(code));
+
 // 密码相关 IPC
 ipcMain.handle('get-config', () => {
   const config = loadConfig();
@@ -1211,6 +1428,13 @@ ipcMain.handle('confirm-box', (event, options) => {
 
 // 版本更新日志（按版本号记录变更内容）
 const CHANGELOG = {
+      '3.9.6': { date: '2026-12-06', items: [
+        '新增普通版、专业版、专业版 Pro 三级版本与激活体系',
+        '支持 14 天、1 个月、6 个月、1 年、永久五种激活时长',
+        '未激活时自动隐藏付费功能，激活后按版本启用班级段位、作业登记、灵动岛和格式转换',
+        '激活码离线校验，不保存明文激活码或私钥',
+        '支持输入普通版激活码强制退回普通版，保留全部本地数据'
+      ] },
       '3.9.5': { date: '2026-12-05', items: [
         '测试版本：继续用于测试自动更新流程',
         '本版本无实际功能更新'
@@ -1807,7 +2031,7 @@ ipcMain.handle('update-settings-config', (event, params) => {
     if (weekAnchor) config.island_week_anchor = weekAnchor;
   }
   saveConfig(config);
-  if (params.show_island !== undefined || params.island_auto_start !== undefined) {
+  if ((params.show_island !== undefined || params.island_auto_start !== undefined) && hasFeature('island')) {
     applyIslandAutoStart(config.show_island !== false && config.island_auto_start === true);
   }
   notifyIslandConfigChanged();
@@ -2831,6 +3055,146 @@ ipcMain.handle('export-excel', async (event, table) => {
   }
 });
 
+// ===== 格式转换（专业版 Pro）=====
+function escapeHtml(value) {
+  return String(value === undefined || value === null ? '' : value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function workbookToPdfHtml(workbook) {
+  const sheets = workbook.SheetNames.map(name => {
+    const rows = XLSX.utils.sheet_to_json(workbook.Sheets[name], { header: 1, defval: '', raw: false });
+    const body = (rows.length ? rows : [['（空工作表）']]).map((row, rowIndex) => {
+      const cells = row.map(cell => {
+        const tag = rowIndex === 0 ? 'th' : 'td';
+        return '<' + tag + '>' + escapeHtml(cell) + '</' + tag + '>';
+      }).join('');
+      return '<tr>' + cells + '</tr>';
+    }).join('');
+    return '<section class="sheet"><h2>' + escapeHtml(name) + '</h2><table>' + body + '</table></section>';
+  }).join('');
+  return '<!DOCTYPE html><html><head><meta charset="utf-8"><style>' +
+    'body{font-family:"Microsoft YaHei",Arial,sans-serif;color:#1f2329;padding:18px;}' +
+    'h2{font-size:16px;margin:18px 0 8px;} .sheet{page-break-after:always;}' +
+    '.sheet:last-child{page-break-after:auto;}' +
+    'table{border-collapse:collapse;width:100%;table-layout:auto;}' +
+    'th,td{border:1px solid #c9cdd4;padding:5px 7px;font-size:11px;text-align:left;vertical-align:top;word-break:break-word;}' +
+    'th{background:#f2f3f5;font-weight:600;}' +
+    'tr:nth-child(even) td{background:#fafafa;}' +
+    '</style></head><body>' + sheets + '</body></html>';
+}
+
+async function writeWorkbookPdf(workbook, targetPath) {
+  const win = new BrowserWindow({
+    show: false,
+    width: 1200,
+    height: 900,
+    webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false }
+  });
+  const tmpHtml = path.join(app.getPath('temp'), 'class-service-convert-' + Date.now() + '.html');
+  try {
+    fs.writeFileSync(tmpHtml, workbookToPdfHtml(workbook), 'utf8');
+    await win.loadFile(tmpHtml);
+    const pdf = await win.webContents.printToPDF({ printBackground: true, pageSize: 'A4' });
+    fs.writeFileSync(targetPath, pdf);
+  } finally {
+    try { fs.unlinkSync(tmpHtml); } catch (e) { /* ignore */ }
+    if (!win.isDestroyed()) win.destroy();
+  }
+}
+
+ipcMain.handle('converter-pick-file', async () => {
+  if (!hasFeature('converter')) return licenseDenied('converter');
+  const result = await dialog.showOpenDialog(mainWindow, {
+    title: '选择要转换的文件',
+    properties: ['openFile'],
+    filters: [
+      { name: '表格文件', extensions: ['xlsx', 'xls', 'csv'] },
+      { name: '所有文件', extensions: ['*'] }
+    ]
+  });
+  if (result.canceled || !result.filePaths.length) return { success: false, canceled: true };
+  const filePath = result.filePaths[0];
+  const stat = fs.statSync(filePath);
+  return {
+    success: true,
+    file: {
+      path: filePath,
+      name: path.basename(filePath),
+      size: stat.size,
+      ext: path.extname(filePath).replace('.', '').toLowerCase()
+    }
+  };
+});
+
+ipcMain.handle('converter-run', async (event, params) => {
+  if (!hasFeature('converter')) return licenseDenied('converter');
+  const filePath = String((params && params.filePath) || '');
+  const outputFormat = String((params && params.outputFormat) || '').toLowerCase();
+  if (!filePath || !fs.existsSync(filePath)) return { success: false, error: '请选择要转换的文件' };
+  if (['xlsx', 'csv', 'pdf'].indexOf(outputFormat) === -1) return { success: false, error: '不支持的输出格式' };
+  const ext = path.extname(filePath).replace('.', '').toLowerCase();
+  if (['xlsx', 'xls', 'csv'].indexOf(ext) === -1) return { success: false, error: '目前仅支持 Excel / CSV 文件' };
+
+  let workbook;
+  try {
+    workbook = XLSX.readFile(filePath);
+  } catch (e) {
+    return { success: false, error: '读取文件失败：' + e.message };
+  }
+  if (!workbook.SheetNames.length) return { success: false, error: '文件中没有可转换的工作表' };
+
+  const baseName = path.basename(filePath, path.extname(filePath));
+  const filterMap = {
+    xlsx: { name: 'Excel 工作簿', extensions: ['xlsx'] },
+    csv: { name: 'CSV 文件', extensions: ['csv'] },
+    pdf: { name: 'PDF 文件', extensions: ['pdf'] }
+  };
+  const result = await dialog.showSaveDialog(mainWindow, {
+    title: '保存转换结果',
+    defaultPath: baseName + '.' + outputFormat,
+    filters: [filterMap[outputFormat]]
+  });
+  if (result.canceled || !result.filePath) return { success: false, canceled: true };
+  const targetPath = result.filePath;
+  if (path.resolve(targetPath) === path.resolve(filePath)) {
+    return { success: false, error: '输出文件不能与源文件相同，请换一个文件名' };
+  }
+
+  try {
+    if (outputFormat === 'xlsx') {
+      XLSX.writeFile(workbook, targetPath);
+      return { success: true, path: targetPath, sheets: workbook.SheetNames.length };
+    }
+    if (outputFormat === 'csv') {
+      const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+      const csv = '\ufeff' + XLSX.utils.sheet_to_csv(firstSheet);
+      fs.writeFileSync(targetPath, csv, 'utf8');
+      let extra = 0;
+      if (workbook.SheetNames.length > 1) {
+        const dir = path.dirname(targetPath);
+        const targetExt = path.extname(targetPath);
+        const targetBase = path.basename(targetPath, targetExt);
+        workbook.SheetNames.slice(1).forEach((name, index) => {
+          const safeName = String(name).replace(/[\\/:*?"<>|]/g, '_');
+          const extraPath = path.join(dir, targetBase + '-' + (index + 2) + '-' + safeName + '.csv');
+          fs.writeFileSync(extraPath, '\ufeff' + XLSX.utils.sheet_to_csv(workbook.Sheets[name]), 'utf8');
+          extra += 1;
+        });
+      }
+      return { success: true, path: targetPath, sheets: 1 + extra, note: extra ? '其余工作表已按工作表名分别保存' : '' };
+    }
+    await writeWorkbookPdf(workbook, targetPath);
+    return { success: true, path: targetPath, sheets: workbook.SheetNames.length };
+  } catch (e) {
+    return { success: false, error: '转换失败：' + e.message };
+  }
+});
+
 // ===== Excel 导入 =====
 // 从 .xlsx/.xls/.csv 导入名单，创建新表格
 ipcMain.handle('import-excel', async (event, params) => {
@@ -3333,18 +3697,23 @@ function recalcAllStars(rank) {
 }
 
 ipcMain.handle('rank-get', () => {
+  if (!hasFeature('grade')) {
+    return Object.assign({ students: [], exams: [] }, licenseDenied('grade'));
+  }
   const rank = loadRank();
   recalcAllStars(rank);
   return rank;
 });
 
 ipcMain.handle('rank-save', (event, rank) => {
+  if (!hasFeature('grade')) return licenseDenied('grade');
   recalcAllStars(rank);
   saveRank(rank);
   return rank;
 });
 
 ipcMain.handle('rank-reset', () => {
+  if (!hasFeature('grade')) return licenseDenied('grade');
   const rank = { students: [], exams: [] };
   saveRank(rank);
   return rank;
@@ -3371,9 +3740,15 @@ ipcMain.handle('duty-save', (event, duty) => {
   }
 });
 
-ipcMain.handle('homework-get', () => loadHomework());
+ipcMain.handle('homework-get', () => {
+  if (!hasFeature('homework')) {
+    return Object.assign({ records: [] }, licenseDenied('homework'));
+  }
+  return loadHomework();
+});
 
 ipcMain.handle('homework-save', (event, record) => {
+  if (!hasFeature('homework')) return licenseDenied('homework');
   try {
     const data = loadHomework();
     const rec = {
@@ -3395,6 +3770,7 @@ ipcMain.handle('homework-save', (event, record) => {
 });
 
 ipcMain.handle('homework-delete', (event, id) => {
+  if (!hasFeature('homework')) return licenseDenied('homework');
   try {
     const data = loadHomework();
     const before = data.records.length;
@@ -3458,7 +3834,7 @@ function createWindow() {
   mainWindow.on('close', (event) => {
     if (app.isQuitting) return;
     const cfg = loadConfig();
-    if (cfg.show_island === false) {
+    if (!hasFeature('island') || cfg.show_island === false) {
       event.preventDefault();
       app.isQuitting = true;
       app.quit();
@@ -3519,6 +3895,7 @@ function getIslandConfig() {
 }
 
 function createIslandWindow() {
+  if (!hasFeature('island')) return;
   if (islandWindow && !islandWindow.isDestroyed()) return;
   const display = screen.getPrimaryDisplay();
   const x = Math.round(display.bounds.x + (display.bounds.width - ISLAND_WIN_WIDTH) / 2);
@@ -3718,6 +4095,7 @@ function rebuildTrayMenu() {
 }
 
 function createIslandTray() {
+  if (!hasFeature('island')) return;
   if (islandTray) return;
   try {
     let icon = nativeImage.createFromPath(path.join(__dirname, 'app_icon.ico'));
@@ -3804,6 +4182,8 @@ function handleForegroundInfo(line) {
 }
 
 function startFullscreenWatcher() {
+  if (!hasFeature('island')) return;
+  if (fullscreenWatcherStopped) return;
   if (process.platform !== 'win32' || fullscreenWatcher || isUninstallMode) return;
   const { spawn } = require('child_process');
   const psPath = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
@@ -3850,11 +4230,36 @@ function stopFullscreenWatcher() {
   }
 }
 
+function removeIslandSurfaces() {
+  stopFullscreenWatcher();
+  if (islandHideTimer) {
+    clearTimeout(islandHideTimer);
+    islandHideTimer = null;
+  }
+  if (islandTopTimer) {
+    clearInterval(islandTopTimer);
+    islandTopTimer = null;
+  }
+  if (islandWindow && !islandWindow.isDestroyed()) {
+    try { islandWindow.destroy(); } catch (e) {}
+  }
+  islandWindow = null;
+  if (islandTray) {
+    try { islandTray.destroy(); } catch (e) {}
+    islandTray = null;
+  }
+  islandLastVisible = null;
+  islandLastFullscreen = false;
+  fullscreenWatcherFailures = 0;
+}
+
 ipcMain.handle('island-get-state', () => {
+  if (!hasFeature('island')) return licenseDenied('island');
   return { config: getIslandConfig(), locked: islandLocked, fullscreen: islandLastFullscreen };
 });
 
 ipcMain.handle('island-get-data', () => {
+  if (!hasFeature('island')) return licenseDenied('island');
   try {
     return { success: true, data: buildIslandData() };
   } catch (e) {
@@ -3863,17 +4268,20 @@ ipcMain.handle('island-get-data', () => {
 });
 
 ipcMain.handle('island-set-interactive', (event, interactive) => {
+  if (!hasFeature('island')) return licenseDenied('island');
   if (!islandWindow || islandWindow.isDestroyed()) return { success: true };
   islandWindow.setIgnoreMouseEvents(interactive !== true, { forward: true });
   return { success: true };
 });
 
 ipcMain.handle('island-set-setting', (event, params) => {
+  if (!hasFeature('island')) return licenseDenied('island');
   if (!params || !params.key) return { success: false, error: 'invalid params' };
   return setIslandSetting(params.key, params.value);
 });
 
 ipcMain.handle('island-save-settings', (event, params) => {
+  if (!hasFeature('island')) return licenseDenied('island');
   if (!params || typeof params !== 'object') return { success: false, error: 'invalid params' };
   let result = { success: true };
   Object.keys(params).forEach(key => {
@@ -3884,22 +4292,26 @@ ipcMain.handle('island-save-settings', (event, params) => {
 });
 
 ipcMain.handle('island-open-main', () => {
+  if (!hasFeature('island')) return licenseDenied('island');
   showMainWindow();
   return { success: true };
 });
 
 ipcMain.handle('island-open-page', (event, page) => {
+  if (!hasFeature('island')) return licenseDenied('island');
   showMainWindow();
   sendMainWindowMessage('island-navigate', String(page || ''));
   return { success: true };
 });
 
 ipcMain.handle('island-open-settings', () => {
+  if (!hasFeature('island')) return licenseDenied('island');
   openIslandSettingsPage();
   return { success: true };
 });
 
 ipcMain.handle('island-context-menu', () => {
+  if (!hasFeature('island')) return licenseDenied('island');
   if (!islandWindow || islandWindow.isDestroyed()) return { success: true };
   const cfg = getIslandConfig();
   const menu = Menu.buildFromTemplate([
@@ -3916,6 +4328,7 @@ ipcMain.handle('island-context-menu', () => {
 });
 
 ipcMain.handle('island-alert', (event, params) => {
+  if (!hasFeature('island')) return licenseDenied('island');
   if (islandWindow && !islandWindow.isDestroyed()) {
     islandWindow.webContents.send('island-alert', params || {});
   }
@@ -3923,6 +4336,7 @@ ipcMain.handle('island-alert', (event, params) => {
 });
 
 ipcMain.handle('island-refresh', () => {
+  if (!hasFeature('island')) return licenseDenied('island');
   if (islandWindow && !islandWindow.isDestroyed()) {
     islandWindow.webContents.send('island-data-updated', buildIslandData());
   }
@@ -3930,6 +4344,7 @@ ipcMain.handle('island-refresh', () => {
 });
 
 ipcMain.handle('island-preview', () => {
+  if (!hasFeature('island')) return licenseDenied('island');
   if (islandWindow && !islandWindow.isDestroyed()) {
     bringIslandUp();
     islandWindow.webContents.send('island-preview');
@@ -3938,6 +4353,7 @@ ipcMain.handle('island-preview', () => {
 });
 
 ipcMain.handle('island-set-locked', (event, locked) => {
+  if (!hasFeature('island')) return licenseDenied('island');
   islandLocked = locked === true;
   islandLastVisible = null;
   refreshIslandVisibility(true);
@@ -4028,12 +4444,17 @@ if (isUninstallMode) {
     if (!gotSingleInstanceLock) return;
     migrateOldData();
     const bootConfig = loadConfig();
-    applyIslandAutoStart(bootConfig.show_island !== false && bootConfig.island_auto_start === true);
-    // 显示灵动岛和托盘；若灵动岛已被关闭，则正常显示主界面，避免只有托盘图标
-    if (!isAutostartLaunch || bootConfig.show_island === false) createWindow();
-    createIslandWindow();
-    createIslandTray();
-    startFullscreenWatcher();
+    const canUseIsland = hasFeature('island');
+    if (canUseIsland) {
+      applyIslandAutoStart(bootConfig.show_island !== false && bootConfig.island_auto_start === true);
+    }
+    // 显示灵动岛和托盘；若灵动岛不可用或已被关闭，则正常显示主界面
+    if (!canUseIsland || !isAutostartLaunch || bootConfig.show_island === false) createWindow();
+    if (canUseIsland) {
+      createIslandWindow();
+      createIslandTray();
+      startFullscreenWatcher();
+    }
     // 启动3秒后自动检查更新
     setTimeout(async () => {
       try {
