@@ -4,10 +4,15 @@
 
 ## 下载
 
-- 最新版本：v3.9.2（自动更新包）
+- 最新版本：v3.9.3（测试版）
 - 安装包：[GitHub Releases](https://github.com/wdwwangdawei/class-service/releases/latest)
 - 安装包版本：v3.9.0（内置重设计后的安装/卸载界面）
 - 支持系统：Windows 10 / 11
+
+## v3.9.3 测试版
+
+- 测试版本：用于验证自动更新流程与新版更新界面
+- 本版本不包含额外功能改动
 
 ## v3.9.2 更新内容
 
