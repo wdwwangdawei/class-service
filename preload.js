@@ -42,7 +42,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   restoreAutoBackup: (fileName) => ipcRenderer.invoke('restore-auto-backup', fileName),
   checkUpdate: () => ipcRenderer.invoke('check-update'),
   downloadUpdate: (url) => ipcRenderer.invoke('download-update', url),
-  installUpdate: (tmpPath) => ipcRenderer.invoke('install-update', tmpPath),
+  installUpdate: (tmpPath, options) => ipcRenderer.invoke('install-update', tmpPath, options),
   onUpdateAvailable: (cb) => ipcRenderer.on('update-available', (e, data) => cb(data)),
   onUpdateDownloadProgress: (cb) => ipcRenderer.on('update-download-progress', (e, data) => cb(data)),
   syncSetPassword: (pwd) => ipcRenderer.invoke('sync-set-password', pwd),

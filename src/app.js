@@ -513,11 +513,9 @@ window.app = {
       });
     }
     if (window.electronAPI.onUpdateDownloadProgress) {
-      window.electronAPI.onUpdateDownloadProgress((percent) => {
-        const bar = document.getElementById('update-download-bar');
-        const txt = document.getElementById('update-download-txt');
-        if (bar) bar.style.width = percent + '%';
-        if (txt) txt.textContent = percent + '%';
+      window.electronAPI.onUpdateDownloadProgress((data) => {
+        const progress = (typeof data === 'number') ? { percent: data } : (data || {});
+        this.renderDownloadProgress(progress);
       });
     }
   },
@@ -556,11 +554,90 @@ window.app = {
     const modal = document.getElementById('remote-update-modal');
     if (!modal) return;
     this._pendingUpdate = info;
+    this._updateTotal = Number(info.downloadSize) || 0;
+    const curEl = document.getElementById('remote-update-cur');
+    if (curEl) curEl.textContent = info.currentVersion || this._appVersion || '';
     const verEl = document.getElementById('remote-update-ver');
     if (verEl) verEl.textContent = info.latestVersion || '';
-    const curEl = document.getElementById('remote-update-cur');
-    if (curEl) curEl.textContent = info.currentVersion || '';
+    const notesEl = document.getElementById('remote-update-notes');
+    if (notesEl) notesEl.innerHTML = this.buildUpdateNotes(info);
     modal.classList.remove('hidden');
+  },
+
+  closeUpdater(id) {
+    const modal = document.getElementById(id);
+    if (modal) modal.classList.add('hidden');
+  },
+
+  setUpdateRelaunch(checked) {
+    ['update-relaunch-available', 'update-relaunch-downloading'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.checked = !!checked;
+    });
+  },
+
+  isUpdateRelaunchEnabled() {
+    const el = document.getElementById('update-relaunch-downloading') ||
+      document.getElementById('update-relaunch-available');
+    return el ? el.checked : true;
+  },
+
+  buildUpdateNotes(info) {
+    let raw = String((info && info.releaseNotes) || '');
+    // 只取更新说明部分，避免把“更新方式/下载”等内容列进来
+    const cut = raw.search(/^###\s*(更新方式|下载)/m);
+    if (cut > 0) raw = raw.slice(0, cut);
+    const items = raw.split(/\r?\n/).map((line) => line.trim())
+      .filter((line) => /^([-*+]|\d+[.、])\s+/.test(line))
+      .map((line) => line.replace(/^([-*+]|\d+[.、])\s+/, '')
+        .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+        .replace(/[*_`#>]/g, '').trim())
+      .filter(Boolean);
+    if (!items.length) items.push('体验优化与问题修复');
+    return items.slice(0, 6).map((text, i) =>
+      '<li><span class="updater-note-num">' + (i + 1) + '.</span><span>' + escapeHtml(text) + '</span></li>'
+    ).join('');
+  },
+
+  _formatMB(bytes) {
+    return (Math.max(0, Number(bytes) || 0) / 1048576).toFixed(2);
+  },
+
+  _formatSpeed(bytesPerSecond) {
+    const bps = Math.max(0, Number(bytesPerSecond) || 0);
+    if (bps >= 1048576) return (bps / 1048576).toFixed(1) + ' MB/s';
+    return (bps / 1024).toFixed(1) + ' KB/s';
+  },
+
+  _formatRemain(seconds) {
+    const total = Math.max(0, Math.round(Number(seconds) || 0));
+    return Math.floor(total / 60) + ':' + String(total % 60).padStart(2, '0');
+  },
+
+  renderDownloadProgress(progress) {
+    const percent = Math.max(0, Math.min(100, Number(progress.percent) || 0));
+    const total = Number(progress.total) || this._updateTotal || 0;
+    const transferred = (progress.transferred !== undefined)
+      ? Number(progress.transferred)
+      : total * percent / 100;
+    const speed = Number(progress.bytesPerSecond) || 0;
+    const bar = document.getElementById('update-download-bar');
+    if (bar) bar.style.width = percent + '%';
+    const stats = document.getElementById('update-download-stats');
+    if (!stats) return;
+    let text = this._formatMB(transferred) + ' / ' +
+      (total ? this._formatMB(total) : '--') + ' MB';
+    if (speed > 0) {
+      text += ' · ' + this._formatSpeed(speed);
+      if (total > transferred && speed > 0) {
+        text += ' · 剩余 ' + this._formatRemain((total - transferred) / speed);
+      }
+    } else if (percent >= 100) {
+      text += ' · 正在安装…';
+    } else {
+      text += ' · 计算中…';
+    }
+    stats.textContent = text;
   },
 
   async downloadAndInstallUpdate() {
@@ -582,22 +659,30 @@ window.app = {
         return;
       }
       document.getElementById('remote-update-modal').classList.add('hidden');
+      this._updateTotal = Number(info.downloadSize) || this._updateTotal || 0;
+      const curEl = document.getElementById('download-update-cur');
+      if (curEl) curEl.textContent = info.currentVersion || this._appVersion || '';
+      const verEl = document.getElementById('download-update-ver');
+      if (verEl) verEl.textContent = info.latestVersion || '';
+      this.renderDownloadProgress({ percent: 0, transferred: 0, total: this._updateTotal });
       const dlg = document.getElementById('update-downloading');
       if (dlg) dlg.classList.remove('hidden');
       const result = await window.electronAPI.downloadUpdate(info.downloadUrl);
       if (result.success) {
         if (dlg) dlg.classList.add('hidden');
-        const ok = confirm('新版本下载完成，是否立即安装？\n安装后程序将自动重启。');
-        if (ok) {
-          await window.electronAPI.installUpdate(result.tmpPath);
-        }
+        const autoLaunch = this.isUpdateRelaunchEnabled();
+        await window.electronAPI.installUpdate(result.tmpPath, { autoLaunch });
       } else {
         if (dlg) dlg.classList.add('hidden');
+        const modal = document.getElementById('remote-update-modal');
+        if (modal) modal.classList.remove('hidden');
         alert('更新下载失败：' + (result.error || '未知错误'));
       }
     } catch (e) {
       const dlg = document.getElementById('update-downloading');
       if (dlg) dlg.classList.add('hidden');
+      const modal = document.getElementById('remote-update-modal');
+      if (modal) modal.classList.remove('hidden');
       alert('更新失败：' + e.message);
     }
   },

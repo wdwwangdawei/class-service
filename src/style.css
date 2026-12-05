@@ -1,5 +1,5 @@
 /* =========================================================================
-   班级服务管理系统 v3.9.1 — Fluent (Win11 / Office) 浅色主题
+   班级服务管理系统 v3.9.2 — Fluent (Win11 / Office) 浅色主题
    说明：本文件只负责表现层，完全兼容 app.js 使用的既有类名与内联结构。
    ========================================================================= */
 
@@ -1789,5 +1789,91 @@ body.summary-open { overflow: hidden; }
   body.summary-open .summary-body { overflow: visible; }
   body.summary-open .summary-actions,
   body.summary-open .summary-close { display: none !important; }
+}
+
+/* ===== 更新器弹窗（发现更新 / 下载 / 完成） ===== */
+.updater-card {
+  width: 720px; max-width: calc(100vw - 64px);
+  min-height: 470px; max-height: 86vh;
+  display: flex; flex-direction: column;
+  background: #fff; border-radius: 14px; overflow: hidden;
+  box-shadow: 0 24px 64px rgba(15, 23, 42, .28), 0 2px 8px rgba(15, 23, 42, .08);
+  animation: updaterIn .22s cubic-bezier(.2, .8, .2, 1);
+}
+@keyframes updaterIn {
+  from { opacity: 0; transform: translateY(10px) scale(.985); }
+  to { opacity: 1; transform: none; }
+}
+.updater-titlebar {
+  flex: 0 0 auto; height: 46px;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 14px 0 22px;
+  background: #fbfcfe; border-bottom: 1px solid #edf0f5;
+  font-size: 12.5px; color: #6b7280; user-select: none;
+}
+.updater-x {
+  width: 30px; height: 30px;
+  display: flex; align-items: center; justify-content: center;
+  border: none; border-radius: 7px; background: transparent;
+  color: #6b7280; font-size: 20px; line-height: 1; cursor: pointer;
+  transition: background .15s ease, color .15s ease;
+}
+.updater-x:hover { background: #eef1f6; color: #111827; }
+.updater-body { flex: 1 1 auto; min-height: 0; padding: 40px 52px 12px; }
+.updater-h1 { font-size: 30px; font-weight: 750; letter-spacing: -.02em; color: #141b2d; }
+.updater-versions {
+  display: flex; align-items: center; gap: 9px;
+  margin-top: 12px; font-size: 17px; color: #6b7280;
+}
+.updater-arrow { color: #9aa3b2; font-size: 16px; }
+.updater-ver-new { color: #1f2937; font-weight: 600; }
+.updater-notes {
+  margin-top: 30px; max-height: 150px;
+  padding-right: 4px; overflow-y: auto;
+}
+.updater-notes ul { list-style: none; display: flex; flex-direction: column; gap: 10px; }
+.updater-notes li { display: flex; gap: 8px; font-size: 14px; line-height: 1.55; color: #374151; }
+.updater-note-num { flex: 0 0 auto; min-width: 16px; color: #6b7280; font-weight: 600; }
+
+.updater-progress {
+  height: 8px; margin-top: 36px;
+  border-radius: 999px; background: #e8edf5; overflow: hidden;
+}
+.updater-progress-bar {
+  height: 100%; width: 0; border-radius: 999px;
+  background: var(--primary); transition: width .25s ease;
+}
+.updater-stats { margin-top: 16px; font-size: 14.5px; color: #6b7280; letter-spacing: .01em; }
+
+.updater-footer { flex: 0 0 auto; padding: 18px 52px 30px; }
+.updater-footer-column { display: flex; flex-direction: column; gap: 20px; }
+.updater-footer-end { display: flex; justify-content: flex-end; }
+.updater-check {
+  display: flex; align-items: center; gap: 9px;
+  font-size: 13.5px; color: #4b5563; cursor: pointer; user-select: none;
+}
+.updater-check input { width: 16px; height: 16px; accent-color: var(--primary); cursor: pointer; }
+.updater-actions { display: flex; justify-content: flex-end; gap: 10px; }
+.updater-actions .btn, .updater-footer-end .btn {
+  min-width: 96px; height: 38px; border-radius: 8px; font-size: 13.5px;
+}
+.updater-primary {
+  background: var(--primary); border: 1px solid var(--primary);
+  color: #fff; font-weight: 600;
+}
+.updater-primary:hover { background: var(--primary-hover); border-color: var(--primary-hover); }
+.updater-ghost { background: #fff; border: 1px solid #d6dbe4; color: #374151; }
+.updater-ghost:hover { background: #f6f8fb; }
+
+.updater-body-success { display: flex; flex-direction: column; justify-content: flex-start; padding-top: 40px; }
+.updater-sub { margin-top: 12px; font-size: 16px; color: #6b7280; }
+.updater-card-success { min-height: 380px; }
+.updater-card-download { min-height: 430px; }
+
+@media (max-width: 640px) {
+  .updater-card { max-width: calc(100vw - 24px); min-height: 0; }
+  .updater-body { padding: 28px 24px 10px; }
+  .updater-footer { padding: 16px 24px 22px; }
+  .updater-h1 { font-size: 25px; }
 }
 

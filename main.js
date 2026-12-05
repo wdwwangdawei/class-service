@@ -405,15 +405,26 @@ function downloadFile(url, destPath, onProgress) {
       }
       const total = parseInt(res.headers['content-length'] || '0', 10);
       let received = 0;
+      let started = Date.now(), lastEmit = 0;
       const file = fs.createWriteStream(destPath);
       res.on('data', (chunk) => {
         received += chunk.length;
         file.write(chunk);
-        if (onProgress && total > 0) onProgress(Math.round((received / total) * 100));
+        const now = Date.now();
+        if (onProgress && now - lastEmit >= 300) {
+          lastEmit = now;
+          const pct = total > 0 ? Math.round((received / total) * 100) : Math.min(99, Math.round(received / 100000));
+          onProgress({ percent: pct, transferred: received, total: total, bytesPerSecond: received / Math.max(0.001, (now - started) / 1000) });
+        }
       });
       res.on('end', () => {
         file.end();
-        file.on('finish', () => resolve());
+        file.on('finish', () => {
+          if (onProgress) {
+            onProgress({ percent: 100, transferred: received, total: total || received, bytesPerSecond: received / Math.max(0.001, (Date.now() - started) / 1000) });
+          }
+          resolve();
+        });
       });
       res.on('error', (e) => { file.close(); reject(e); });
       file.on('error', (e) => { res.destroy(); reject(e); });
@@ -449,7 +460,7 @@ async function downloadWithRetry(url, destPath, onProgress) {
     const req = https.get(u, { headers: { 'User-Agent': 'ElectronApp' }, timeout: 15000 }, (res) => {
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
         res.destroy();
-        downloadFile(res.headers.location, tmpPath, null).then(() => resolve(true)).catch(() => resolve(false));
+        downloadFile(res.headers.location, tmpPath, onProgress).then(() => resolve(true)).catch(() => resolve(false));
         return;
       }
       if (res.statusCode !== 200) {
@@ -461,7 +472,7 @@ async function downloadWithRetry(url, destPath, onProgress) {
       }
       const total = parseInt(res.headers['content-length'] || '0', 10);
       let received = 0;
-      let lastBytes = 0, lastTime = Date.now(), started = Date.now();
+      let lastBytes = 0, lastTime = Date.now(), started = Date.now(), lastEmit = 0;
       const file = fs.createWriteStream(tmpPath);
       res.on('data', (chunk) => {
         received += chunk.length;
@@ -480,9 +491,11 @@ async function downloadWithRetry(url, destPath, onProgress) {
           lastBytes = received;
           lastTime = now;
         }
-        if (onProgress && !done) {
+        if (onProgress && !done && now - lastEmit >= 300) {
+          lastEmit = now;
           const pct = total > 0 ? Math.round((received / total) * 100) : (received > 0 ? Math.min(99, Math.round(received / 200000)) : 0);
-          onProgress(pct);
+          const elapsed = Math.max(0.001, (now - started) / 1000);
+          onProgress({ percent: pct, transferred: received, total: total, bytesPerSecond: received / elapsed });
         }
       });
       res.on('end', () => { file.end(); file.on('finish', () => resolve(true)); });
@@ -545,6 +558,7 @@ async function checkForUpdate() {
       latestVersion,
       currentVersion,
       downloadUrl: asset ? asset.browser_download_url : '',
+      downloadSize: asset ? (asset.size || 0) : 0,
       releaseNotes: data.body || ''
     };
   } catch (e) {
@@ -556,7 +570,7 @@ async function checkForUpdate() {
   }
 }
 
-function quitAndInstallUpdate(downloadedAsarPath) {
+function quitAndInstallUpdate(downloadedAsarPath, autoLaunch) {
   const exePath = process.execPath;
   const exeDir = path.dirname(exePath);
   const resourcesDir = path.join(exeDir, 'resources');
@@ -591,7 +605,7 @@ function quitAndInstallUpdate(downloadedAsarPath) {
     ')',
     'echo Restarting app... >> "' + logPath + '"',
     'cd /d "' + exeDir + '"',
-    'start "" "' + exePath + '"',
+    autoLaunch !== false ? 'start "" "' + exePath + '"' : 'echo Auto launch disabled >> "' + logPath + '"',
     'echo Restart command issued >> "' + logPath + '"',
     'ping 127.0.0.1 -n 3 >nul',
     'del /f /q "' + downloadedAsarPath + '" 2>nul',
@@ -1197,6 +1211,11 @@ ipcMain.handle('confirm-box', (event, options) => {
 
 // 版本更新日志（按版本号记录变更内容）
 const CHANGELOG = {
+      '3.9.2': { date: '2026-12-05', items: [
+        '更新界面全新设计：发现新版本、下载进度、更新完成三种状态',
+        '下载更新时显示已下载大小、实时速度与剩余时间',
+        '支持选择更新完成后是否自动打开应用'
+      ] },
       '3.9.1': { date: '2026-12-05', items: [
         '量化表搜索命中后，目标学生整行闪烁高亮并自动滚动到视野中间',
         '排名总结界面重新设计：小组前三领奖台、个人前三列表、倒数提示与打印排版',
@@ -1809,8 +1828,12 @@ ipcMain.handle('download-update', async (event, downloadUrl) => {
   try {
     const tmpPath = path.join(app.getPath('temp'), 'update_app_' + Date.now() + '.tmp');
     const asarPath = tmpPath.replace(/\.tmp$/, '.asar');
-    await downloadWithRetry(downloadUrl, tmpPath, (percent) => {
-      event.sender.send('update-download-progress', percent);
+    let maxPercent = -1;
+    await downloadWithRetry(downloadUrl, tmpPath, (progress) => {
+      const p = (typeof progress === 'number') ? { percent: progress } : progress;
+      if (!p || p.percent < maxPercent) return;
+      maxPercent = p.percent;
+      if (!event.sender.isDestroyed()) event.sender.send('update-download-progress', p);
     });
     fs.renameSync(tmpPath, asarPath);
     return { success: true, tmpPath: asarPath };
@@ -1819,8 +1842,9 @@ ipcMain.handle('download-update', async (event, downloadUrl) => {
   }
 });
 
-ipcMain.handle('install-update', (event, tmpPath) => {
-  quitAndInstallUpdate(tmpPath);
+ipcMain.handle('install-update', (event, tmpPath, options) => {
+  const autoLaunch = !options || options.autoLaunch !== false;
+  quitAndInstallUpdate(tmpPath, autoLaunch);
   return { success: true };
 });
 

@@ -235,7 +235,7 @@
                       <div class="status-row">
                         <div class="status-text">
                           <div class="status-name">当前版本</div>
-                          <div class="status-sub" id="home-version">v3.9.1</div>
+                          <div class="status-sub" id="home-version">v3.9.2</div>
                         </div>
                         <button class="pill pill-link" onclick="app.checkUpdateNow()">检查更新</button>
                       </div>
@@ -275,7 +275,7 @@
                   <span class="sb-sep">·</span>共 <span id="home-status-tables">0</span> 个表格
                   <span class="sb-sep">·</span><span id="home-status-students">0</span> 名学生
                 </div>
-                <div class="sb-right"><span id="home-status-version" class="version-info">v3.9.1</span></div>
+                <div class="sb-right"><span id="home-status-version" class="version-info">v3.9.2</span></div>
               </div>
             </div>
           </section>
@@ -701,7 +701,7 @@
                   <div class="about-hero-glow"></div>
                   <div class="about-hero-top">
                     <span class="about-hero-chip">CLASS SERVICE</span>
-                    <span id="about-hero-code" class="about-hero-code">v3.9.1</span>
+                    <span id="about-hero-code" class="about-hero-code">v3.9.2</span>
                   </div>
                   <div class="about-hero-name">CLASS<br>SERVICE MANAGER</div>
                   <div class="about-hero-cn">班级服务管理系统</div>
@@ -713,7 +713,7 @@
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 20 7v10l-8 4-8-4V7Z"/><path d="M12 12v9M4 7l8 5 8-5"/></svg>
                     </div>
                     <div class="about-item-text"><h3>版本号</h3><p>当前安装的版本</p></div>
-                    <span id="about-version" class="about-item-value">v3.9.1</span>
+                    <span id="about-version" class="about-item-value">v3.9.2</span>
                   </div>
 
                   <div id="about-changelog-toggle" class="about-item about-item-clickable" onclick="app.toggleAboutChangelog()">
@@ -975,54 +975,77 @@
       </main>
     </div>
 
-    <!-- 更新成功弹窗 -->
-    <div id="update-success" class="update-modal hidden">
-      <div class="update-card update-card-success">
-        <div class="update-icon-wrap success-icon">
-          <svg viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <!-- 更新完成弹窗 -->
+    <div id="update-success" class="update-modal updater-modal hidden">
+      <div class="updater-card updater-card-success">
+        <div class="updater-titlebar">
+          <span>班级服务管理系统 更新器</span>
+          <button class="updater-x" type="button" aria-label="关闭" onclick="app.closeUpdateModal()">×</button>
         </div>
-        <h2>更新成功！</h2>
-        <p class="update-msg">已更新到 <span id="update-ver">v3.9.1</span></p>
-        <div class="update-changes" id="update-changes"></div>
-        <p class="update-sub">感谢使用班级服务管理系统</p>
-        <button class="btn btn-primary update-btn-glow" onclick="app.closeUpdateModal()">开始使用</button>
+        <div class="updater-body updater-body-success">
+          <h2 class="updater-h1">更新完成</h2>
+          <p class="updater-sub">新版本已启动</p>
+        </div>
+        <div class="updater-footer updater-footer-end">
+          <button class="btn updater-primary" type="button" onclick="app.closeUpdateModal()">完成</button>
+        </div>
       </div>
     </div>
 
     <!-- 远程更新提示弹窗 -->
-    <div id="remote-update-modal" class="update-modal hidden">
-      <div class="update-card update-card-update">
-        <div class="update-icon-wrap update-icon-anim">
-          <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7L21 8" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M21 3v5h-5" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <div id="remote-update-modal" class="update-modal updater-modal hidden">
+      <div class="updater-card">
+        <div class="updater-titlebar">
+          <span>班级服务管理系统 更新器</span>
+          <button class="updater-x" type="button" aria-label="关闭" onclick="app.closeUpdater('remote-update-modal')">×</button>
         </div>
-        <h2>发现新版本</h2>
-        <div class="version-compare">
-          <div class="ver-box ver-old"><span class="ver-label">当前</span><span class="ver-num">v<span id="remote-update-cur">3.9.0</span></span></div>
-          <div class="ver-arrow">→</div>
-          <div class="ver-box ver-new"><span class="ver-label">最新</span><span class="ver-num">v<span id="remote-update-ver">3.9.0</span></span></div>
+        <div class="updater-body">
+          <h2 class="updater-h1">发现新版本</h2>
+          <div class="updater-versions">
+            <span class="updater-ver-current">v<span id="remote-update-cur">3.9.0</span></span>
+            <span class="updater-arrow">→</span>
+            <span class="updater-ver-new">v<span id="remote-update-ver">3.9.1</span></span>
+          </div>
+          <div id="remote-update-notes" class="updater-notes"></div>
         </div>
-        <p style="color:var(--text-3);font-size:13px;margin:14px 0 0;">是否立即下载并安装更新？</p>
-        <div style="display:flex;gap:8px;margin-top:14px;">
-          <button class="btn btn-primary update-btn-glow" style="flex:1;" onclick="app.downloadAndInstallUpdate()">立即更新</button>
-          <button class="btn update-btn-skip" style="flex:1;" onclick="document.getElementById('remote-update-modal').classList.add('hidden')">稍后再说</button>
+        <div class="updater-footer updater-footer-column">
+          <label class="updater-check">
+            <input type="checkbox" id="update-relaunch-available" checked onchange="app.setUpdateRelaunch(this.checked)">
+            <span>更新完成后打开应用</span>
+          </label>
+          <div class="updater-actions">
+            <button class="btn updater-ghost" type="button" onclick="app.closeUpdater('remote-update-modal')">稍后</button>
+            <button class="btn updater-primary" type="button" onclick="app.downloadAndInstallUpdate()">立即更新</button>
+          </div>
         </div>
       </div>
     </div>
 
     <!-- 更新下载中弹窗 -->
-    <div id="update-downloading" class="update-modal hidden">
-      <div class="update-card update-card-download">
-        <div class="update-icon-wrap download-icon-anim">
-          <svg viewBox="0 0 24 24"><path d="M12 3v12m0 0l-4-4m4 4l4-4" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <div id="update-downloading" class="update-modal updater-modal hidden">
+      <div class="updater-card updater-card-download">
+        <div class="updater-titlebar">
+          <span>班级服务管理系统 更新器</span>
+          <button class="updater-x" type="button" aria-label="关闭" onclick="app.closeUpdater('update-downloading')">×</button>
         </div>
-        <h2>正在下载更新</h2>
-        <div class="download-progress-wrap">
-          <div class="download-progress-track">
-            <div id="update-download-bar" class="download-progress-bar" style="width:0%;"></div>
+        <div class="updater-body">
+          <h2 class="updater-h1">正在下载更新包</h2>
+          <div class="updater-versions">
+            <span class="updater-ver-current">v<span id="download-update-cur">3.9.0</span></span>
+            <span class="updater-arrow">→</span>
+            <span class="updater-ver-new">v<span id="download-update-ver">3.9.1</span></span>
           </div>
-          <div class="download-percent"><span id="update-download-txt">0</span>%</div>
+          <div class="updater-progress">
+            <div id="update-download-bar" class="updater-progress-bar" style="width:0%;"></div>
+          </div>
+          <div id="update-download-stats" class="updater-stats">0.00 / 0.00 MB · 准备中…</div>
         </div>
-        <p style="color:var(--text-3);font-size:12px;margin-top:12px;">正在为您准备最新版本…</p>
+        <div class="updater-footer">
+          <label class="updater-check">
+            <input type="checkbox" id="update-relaunch-downloading" checked onchange="app.setUpdateRelaunch(this.checked)">
+            <span>更新完成后打开应用</span>
+          </label>
+        </div>
       </div>
     </div>
 
