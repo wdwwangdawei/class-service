@@ -1630,6 +1630,13 @@ window.app = {
   // 座位表编辑器：按座位图网格布局渲染（行列 + 中间走道），区别于排名表格式
   renderSeatTableEditor(table) {
     const body = document.getElementById('editor-body');
+    body.onchange = (e) => {
+      if (!this.isEditing) return;
+      const t = e.target;
+      if (!t || !t.dataset || t.dataset.type !== 'seat-name') return;
+      this.collectTableData();
+      this.autoSaveEdit();
+    };
     this.setSeatActionsVisibility(true);
     // 兼容旧数据：若 seat_layout 缺失或无效，则从行数据重建布局
     let layout = table.seat_layout;
@@ -1836,41 +1843,90 @@ window.app = {
     const bottomGroups = groupScores.filter(g => g.rank === lastGroupRank);
 
     const medalFor = rk => rk === 1 ? '🥇' : (rk === 2 ? '🥈' : (rk === 3 ? '🥉' : '🏅'));
-    const rankLineStyle = 'font-size:16px;line-height:2;margin:2px 0;';
+    const fmt = v => String(Math.round((Number(v) || 0) * 100) / 100);
+    const rankClass = rk => 'rank-' + Math.min(rk, 3);
+    const initialOf = name => escapeHtml(String(name || '').trim().charAt(0) || '?');
 
-    let html = '<div style="max-width:700px;margin:20px auto;padding:20px;background:#fff;border-radius:12px;box-shadow:0 4px 20px rgba(0,0,0,.1);">';
-    html += '<h2 style="text-align:center;color:#2c5f8d;margin-bottom:20px;">🏆 排名总结</h2>';
-    html += '<h3 style="color:#e74c3c;">🥇 小组前三名</h3><div>';
-    topGroups.forEach(g => {
-      html += '<div style="' + rankLineStyle + '">' + medalFor(g.rank) + ' 第' + g.rank + '名：第' + g.group + '组：' + g.score + '分</div>';
-    });
+    const groupCards = topGroups.map(g =>
+      '<div class="summary-group-card ' + rankClass(g.rank) + '">' +
+        '<div class="summary-group-rank">' + medalFor(g.rank) + '</div>' +
+        '<div class="summary-group-name">第' + g.group + '组</div>' +
+        '<div class="summary-group-score">' + fmt(g.score) + '<span>分</span></div>' +
+        '<div class="summary-group-badge">第' + g.rank + '名</div>' +
+      '</div>'
+    ).join('');
+    const bottomGroupChips = bottomGroups.filter(g => g.rank > 3).map(g =>
+      '<span class="summary-chip">第' + g.group + '组 · ' + fmt(g.score) + ' 分</span>'
+    ).join('');
+
+    const personRows = top3.map(p =>
+      '<div class="summary-person">' +
+        '<div class="summary-avatar ' + rankClass(p.rank) + '">' + initialOf(p.name) + '</div>' +
+        '<div class="summary-person-main">' +
+          '<div class="summary-person-name">' + escapeHtml(p.name) + '</div>' +
+          '<div class="summary-person-meta">第' + p.group + '组</div>' +
+        '</div>' +
+        '<div class="summary-person-score">' + fmt(p.score) + '<span>分</span></div>' +
+        '<div class="summary-person-rank">' + medalFor(p.rank) + ' 第' + p.rank + '名</div>' +
+      '</div>'
+    ).join('');
+    const bottomPersonChips = bottom3.filter(p => p.rank > 3).map(p =>
+      '<span class="summary-chip">' + escapeHtml(p.name) + ' · ' + fmt(p.score) + ' 分</span>'
+    ).join('');
+
+    let html = '<div class="summary-card" role="dialog" aria-modal="true" aria-label="排名总结">';
+    html += '<div class="summary-head">';
+    html += '<div><div class="summary-eyebrow">RANKING SUMMARY</div>';
+    html += '<h2 class="summary-title">排名总结</h2>';
+    html += '<p class="summary-sub">' + escapeHtml(table.name || '量化表') + ' · ' + personalScores.length + ' 名学生 · ' + groupScores.length + ' 个小组</p></div>';
+    html += '<button class="summary-close" type="button" aria-label="关闭" onclick="app.closeRankingSummary()">×</button>';
     html += '</div>';
-    html += '<h3 style="color:#95a5a6;">📉 小组倒数第一</h3><div>';
-    bottomGroups.forEach(g => {
-      html += '<div style="' + rankLineStyle + '">第' + g.rank + '名：第' + g.group + '组：' + g.score + '分' + (bottomGroups.length > 1 ? '（并列倒数第一）' : '') + '</div>';
-    });
+
+    html += '<div class="summary-body">';
+    html += '<section class="summary-section">';
+    html += '<div class="summary-section-head"><h3>小组排名</h3><span>GROUP TOP 3</span></div>';
+    html += '<div class="summary-podium">' + groupCards + '</div>';
+    if (bottomGroupChips) {
+      html += '<div class="summary-note-row"><span class="summary-note-label">倒数第一</span>' + bottomGroupChips + '</div>';
+    }
+    html += '</section>';
+
+    html += '<section class="summary-section">';
+    html += '<div class="summary-section-head"><h3>个人排名</h3><span>STUDENT TOP 3</span></div>';
+    html += '<div class="summary-people">' + personRows + '</div>';
+    if (bottomPersonChips) {
+      html += '<div class="summary-bottom"><div class="summary-bottom-head">继续加油</div><div class="summary-bottom-list">' + bottomPersonChips + '</div></div>';
+    }
+    html += '</section>';
     html += '</div>';
-    html += '<h3 style="color:#e74c3c;">🥇 个人前三名</h3><div>';
-    top3.forEach(p => {
-      html += '<div style="' + rankLineStyle + '">' + medalFor(p.rank) + ' 第' + p.rank + '名：' + escapeHtml(p.name) + '（第' + p.group + '组）：' + p.score + '分</div>';
-    });
+
+    html += '<div class="summary-actions">';
+    html += '<button class="btn" type="button" onclick="app.printRankingSummary()">打印总结</button>';
+    html += '<button class="btn btn-primary" type="button" onclick="app.closeRankingSummary()">完成</button>';
     html += '</div>';
-    html += '<h3 style="color:#95a5a6;">📉 个人倒数三名</h3><div>';
-    bottom3.forEach(p => {
-      html += '<div style="' + rankLineStyle + '">第' + p.rank + '名：' + escapeHtml(p.name) + '（第' + p.group + '组）：' + p.score + '分</div>';
-    });
     html += '</div>';
-    html += '<div style="text-align:center;margin-top:20px;"><button class="btn btn-sm" style="background:#4caf50;color:white;" onclick="window.print()">🖨️ 打印</button> <button class="btn btn-sm" style="background:#999;color:white;" onclick="document.getElementById(\'summary-modal\').remove()">关闭</button></div>';
-    html += '</div>';
+
     const oldModal = document.getElementById('summary-modal');
     if (oldModal) oldModal.remove();
     const modal = document.createElement('div');
     modal.id = 'summary-modal';
-    modal.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,.5);z-index:9999;overflow:auto;';
+    modal.className = 'summary-mask';
     modal.innerHTML = html;
+    modal.addEventListener('click', (e) => { if (e.target === modal) this.closeRankingSummary(); });
     document.body.appendChild(modal);
-    this.renderEditor();
+    document.body.classList.add('summary-open');
+    this.refreshComputedCells();
     this.addLog('查看排名总结', '表格：' + table.name);
+  },
+
+  closeRankingSummary() {
+    const modal = document.getElementById('summary-modal');
+    if (modal) modal.remove();
+    document.body.classList.remove('summary-open');
+  },
+
+  printRankingSummary() {
+    window.print();
   },
 
   // ===== 导出PDF =====
@@ -2655,10 +2711,20 @@ window.app = {
     if (!this.isEditing || !this.editingTable || this.editingTable.type === 'seat') return;
     const t = e.target;
     if (!t || !t.dataset) return;
-    if (t.dataset.type !== 'cell' && t.dataset.type !== 'name') return;
+    const type = t.dataset.type;
+    if (type !== 'cell' && type !== 'name' && type !== 'group-rank' && type !== 'personal-rank') return;
     this.collectTableData();
-    this.recomputeTable(this.editingTable);
-    this.refreshComputedCells();
+    if (type === 'cell' || type === 'name') {
+      this.recomputeTable(this.editingTable);
+      this.refreshComputedCells();
+    }
+    this.autoSaveEdit();
+  },
+
+  // 编辑即保存，主进程 saveTables 会同步生成一份自动备份
+  async autoSaveEdit() {
+    if (!this.editingTable) return;
+    try { await window.electronAPI.updateTable(this.editingTable); } catch (e) {}
   },
 
   async autoCalculate() {
@@ -5109,10 +5175,12 @@ window.app = {
     for (const tr of rows) {
       const nameInput = tr.querySelector('input[data-type="name"]');
       if (nameInput && nameInput.value.includes(keyword)) {
+        tr.classList.remove('search-highlight');
+        void tr.offsetWidth;
         tr.classList.add('search-highlight');
         tr.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        // 闪烁效果
-        setTimeout(() => tr.classList.remove('search-highlight'), 2000);
+        // 闪烁结束后移除高亮
+        setTimeout(() => tr.classList.remove('search-highlight'), 2400);
         resultEl.textContent = '✓ 已定位到「' + nameInput.value + '」';
         resultEl.style.color = '#27ae60';
         found = true;

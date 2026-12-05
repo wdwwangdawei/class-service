@@ -671,7 +671,7 @@ function autoBackupTables() {
 
     const now = new Date();
     const pad = n => String(n).padStart(2, '0');
-    const stamp = `${now.getFullYear()}${pad(now.getMonth()+1)}${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+    const stamp = `${now.getFullYear()}${pad(now.getMonth()+1)}${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}_${String(now.getMilliseconds()).padStart(3, '0')}`;
     const backupFile = path.join(backupDir, `tables_${stamp}.json`);
     fs.copyFileSync(TABLES_FILE, backupFile);
 
@@ -715,7 +715,7 @@ function autoBackupFile(file, prefix) {
     if (!fs.existsSync(backupDir)) fs.mkdirSync(backupDir, { recursive: true });
     const now = new Date();
     const pad = n => String(n).padStart(2, '0');
-    const stamp = `${now.getFullYear()}${pad(now.getMonth()+1)}${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+    const stamp = `${now.getFullYear()}${pad(now.getMonth()+1)}${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}_${String(now.getMilliseconds()).padStart(3, '0')}`;
     fs.copyFileSync(file, path.join(backupDir, `${prefix}_${stamp}.json`));
     const all = fs.readdirSync(backupDir)
       .filter(f => f.startsWith(prefix + '_') && f.endsWith('.json'))
@@ -1197,6 +1197,11 @@ ipcMain.handle('confirm-box', (event, options) => {
 
 // 版本更新日志（按版本号记录变更内容）
 const CHANGELOG = {
+      '3.9.1': { date: '2026-12-05', items: [
+        '量化表搜索命中后，目标学生整行闪烁高亮并自动滚动到视野中间',
+        '排名总结界面重新设计：小组前三领奖台、个人前三列表、倒数提示与打印排版',
+        '编辑量化表或座位表时自动保存并生成备份，备份文件名精确到毫秒'
+      ] },
       '3.9.0': { date: '2026-12-05', items: [
         '「密码保护」与「卸载密码」合并为「密码与安全」，一个密码同时保护启动与卸载',
         '重新设计修改密码界面：保护状态卡片、首次设置与关闭保护更清晰',
@@ -2386,8 +2391,8 @@ ipcMain.handle('list-auto-backups', () => {
       .map(f => {
         const full = path.join(backupDir, f);
         const stat = fs.statSync(full);
-        // 从文件名解析时间：tables_YYYYMMDD_HHmmss.json
-        const m = f.match(/tables_(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})\.json/);
+        // 从文件名解析时间：tables_YYYYMMDD_HHmmss[_SSS].json
+        const m = f.match(/tables_(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})(?:_(\d{3}))?\.json/);
         let time = '';
         if (m) time = `${m[1]}-${m[2]}-${m[3]} ${m[4]}:${m[5]}:${m[6]}`;
         return { file: f, time: time, size: stat.size };
