@@ -529,6 +529,12 @@ button:focus-visible, .quick-tile:focus-visible { outline: 2px solid rgba(36, 87
   padding: 24px; overflow-y: auto;
 }
 #seat-page { padding: 20px 24px; overflow-y: auto; }
+#converter-page {
+  align-items: center;
+  justify-content: flex-start;
+  padding: 24px;
+  overflow-y: auto;
+}
 #password-manage .form-card, #backup-manage .form-card,
 #cloud-sync .form-card, #excel-import .form-card { max-width: 820px; }
 #backup-manage .form-card p, #cloud-sync .form-card p { margin-bottom: 14px; }
@@ -1958,6 +1964,22 @@ body.summary-open { overflow: hidden; }
   font-family: Consolas, "Courier New", monospace; outline: none;
 }
 .activation-code:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(15, 108, 189, .1); }
+.activation-buy {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid #d8e8fb;
+  border-radius: 8px;
+  background: #f3f8ff;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+.activation-buy b { color: var(--text); font-weight: 600; }
+.activation-buy .btn { flex: 0 0 auto; white-space: nowrap; }
 .activation-error { min-height: 18px; margin-top: 7px; font-size: 12.5px; color: #c0392b; }
 .activation-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 6px; }
 .activation-actions .btn { min-width: 92px; }
