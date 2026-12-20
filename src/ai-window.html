@@ -1,0 +1,855 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI 助手 · 班级服务管理系统</title>
+  <link rel="stylesheet" href="vendor/katex/katex.min.css">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="ai-window.css">
+</head>
+<body class="aw-body">
+  <div class="aw-app">
+    <div class="aw-aurora" aria-hidden="true">
+      <i class="aw-blob aw-b1"></i>
+      <i class="aw-blob aw-b2"></i>
+      <i class="aw-blob aw-b3"></i>
+      <i class="aw-grid"></i>
+    </div>
+
+    <header class="aw-titlebar">
+      <div class="aw-titlebar-left">
+        <span class="aw-mark">AI</span>
+        <div class="aw-titlebar-menu" id="ai-titlebar-menu">
+          <button type="button" data-aw-menu="edit">编辑(E)</button>
+          <button type="button" data-aw-menu="view">查看(V)</button>
+          <button type="button" data-aw-menu="help">帮助(H)</button>
+        </div>
+        <span class="aw-titlebar-title">班级 AI 助手</span>
+        <span class="aw-badge" id="ai-edition-badge">专业版 Pro</span>
+      </div>
+      <div class="aw-titlebar-right">
+        <div class="aw-mode-switch" id="ai-mode-switch">
+          <button type="button" class="active" data-ai-mode="chat">对话</button>
+          <button type="button" data-ai-mode="agent">创作者 Agent</button>
+          <button type="button" data-ai-mode="firstaid">急救箱</button>
+        </div>
+        <button type="button" class="aw-ghost-btn" id="ai-open-main">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5.5 9.5V21h13V9.5"/><path d="M9.5 21v-6h5v6"/></svg>
+          <span>返回主界面</span>
+        </button>
+      </div>
+    </header>
+
+    <div class="aw-layout">
+      <aside class="aw-side">
+        <button type="button" class="aw-new-chat" id="ai-new-chat">
+          <span class="aw-new-chat-icon">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+          </span>
+          <span>新建对话</span>
+        </button>
+
+        <div class="aw-side-label">最近对话</div>
+        <div class="ai-conv-list" id="ai-conv-list"></div>
+
+        <div class="aw-side-foot">
+          <button type="button" class="aw-side-btn" id="ai-open-config">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 1.56V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 9 19.4a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.56-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.56V3a2 2 0 1 1 4 0v.09A1.7 1.7 0 0 0 15 4.6a1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9c.24.59.82 1 1.56 1H21a2 2 0 1 1 0 4h-.09c-.74 0-1.32.41-1.56 1z"/></svg>
+            <span>AI 设置</span>
+          </button>
+          <div class="aw-side-note">对话与 Key 均保存在本机</div>
+        </div>
+      </aside>
+
+      <main class="aw-main">
+        <div class="aw-topbar">
+          <div class="aw-topbar-text">
+            <h1 id="ai-title">新对话</h1>
+            <p id="ai-subtitle">可以自由提问，也可以让我查询或修改班级数据</p>
+          </div>
+          <div class="aw-top-actions">
+            <button type="button" class="aw-icon-btn" id="ai-open-config-2" title="AI 设置">
+              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 1.56V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 9 19.4a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.56-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.56V3a2 2 0 1 1 4 0v.09A1.7 1.7 0 0 0 15 4.6a1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9c.24.59.82 1 1.56 1H21a2 2 0 1 1 0 4h-.09c-.74 0-1.32.41-1.56 1z"/></svg>
+            </button>
+            <button type="button" class="aw-icon-btn" id="ai-clear-chat" title="清空当前对话">
+              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16"/><path d="M9 7V5h6v2"/><path d="M6.5 7l.8 13h9.4l.8-13"/><path d="M10 11v5M14 11v5"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="aw-chat-area">
+          <div class="ai-messages" id="ai-messages"></div>
+          <div class="ai-statusbar" id="ai-statusbar"></div>
+        </div>
+
+        <div class="aw-composer-wrap">
+          <div class="aw-attachments" id="ai-attachments"></div>
+          <input type="file" id="ai-file-input" class="hidden" multiple>
+          <div class="ai-composer aw-composer">
+            <textarea id="ai-input" rows="1" placeholder="输入任何问题，或拖入图片 / 文件…"></textarea>
+            <div class="aw-composer-bar">
+              <button type="button" class="aw-attach" id="ai-attach" title="添加图片或文件">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5 12.5 20a5.5 5.5 0 0 1-7.8-7.8l8.5-8.5a3.7 3.7 0 0 1 5.2 5.2l-8.5 8.5a1.8 1.8 0 0 1-2.6-2.6l7.8-7.8"/></svg>
+              </button>
+              <span class="aw-hint" id="ai-input-hint">Enter 发送 · Shift + Enter 换行</span>
+              <button type="button" class="aw-stop hidden" id="ai-stop">
+                <i></i><span>停止</span>
+              </button>
+              <button type="button" class="aw-send" id="ai-send" title="发送">
+                <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>
+              </button>
+            </div>
+          </div>
+          <div class="aw-disclaimer">AI 生成内容仅供参考，修改数据前请核对确认</div>
+        </div>
+      </main>
+    </div>
+
+    <section class="aw-agent hidden" id="ai-agent-view">
+      <div class="aw-agent-lock hidden" id="ai-agent-lock">
+        <div class="aw-agent-lock-card">
+          <span class="aw-agent-lock-tag">创作者版专属</span>
+          <h2>创作者 Agent</h2>
+          <p>在本地项目里读代码、改代码、搜索文件，像专业 AI 编程助手一样与你协作。</p>
+          <ul>
+            <li>打开任意本地项目文件夹</li>
+            <li>项目文件树与代码编辑器</li>
+            <li>AI 读取文件并给出修改建议</li>
+            <li>差异预览确认后再写入磁盘</li>
+          </ul>
+          <div class="aw-agent-lock-actions">
+            <button type="button" class="aw-agent-upgrade" id="ai-agent-upgrade">查看创作者版激活</button>
+            <button type="button" class="aw-agent-back" id="ai-agent-back-chat">返回对话</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="aw-agent-shell" id="ai-agent-shell">
+        <aside class="aw-agent-sidebar" id="ai-agent-sidebar">
+          <div class="aw-agent-brand">
+            <span class="aw-agent-brand-mark">✦</span>
+            <div class="aw-agent-brand-text">
+              <b>Agent</b>
+              <em>创作者工作台</em>
+            </div>
+          </div>
+
+          <button type="button" class="aw-agent-new-task" id="ai-agent-new-task">
+            <span class="aw-agent-new-task-plus">+</span>
+            <span>新建任务</span>
+            <kbd>Ctrl N</kbd>
+          </button>
+
+          <nav class="aw-agent-nav" id="ai-agent-nav">
+            <button type="button" data-agent-nav="plugins">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 4.5a2 2 0 0 1 4 0v1h3a1 1 0 0 1 1 1v3h1a2 2 0 0 1 0 4h-1v3a1 1 0 0 1-1 1h-3.2a2 2 0 0 0-3.6 0H5.5a1 1 0 0 1-1-1v-3.2a2 2 0 0 0 0-3.6V6.5a1 1 0 0 1 1-1h3z"/></svg>
+              <span>插件市场</span>
+            </button>
+            <button type="button" data-agent-nav="assistant">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.5 8.5 0 0 1-12.6 7.4L3 21l2.1-5.4A8.5 8.5 0 1 1 21 11.5Z"/><path d="M8 12h.01M12 12h.01M16 12h.01"/></svg>
+              <span>我的助理</span>
+            </button>
+            <button type="button" data-agent-nav="automation">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/></svg>
+              <span>自动化</span>
+            </button>
+            <button type="button" data-agent-nav="templates">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>
+              <span>模板库</span>
+            </button>
+            <button type="button" data-agent-nav="artifacts">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H10l2 2h5.5A2.5 2.5 0 0 1 20 9.5v7A2.5 2.5 0 0 1 17.5 19h-11A2.5 2.5 0 0 1 4 16.5Z"/><path d="M8 12h8M8 15h5"/></svg>
+              <span>我的产物</span>
+            </button>
+          </nav>
+
+          <div class="aw-agent-side-section">
+            <div class="aw-agent-side-title">
+              <span>项目</span>
+              <button type="button" id="ai-agent-project-refresh" title="刷新项目">↻</button>
+            </div>
+            <button type="button" class="aw-agent-project" id="ai-agent-workspace-btn">
+              <span class="aw-agent-project-icon">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 7A2.5 2.5 0 0 1 6 4.5h4l2 2h6A2.5 2.5 0 0 1 20.5 9v8A2.5 2.5 0 0 1 18 19.5H6A2.5 2.5 0 0 1 3.5 17Z"/></svg>
+              </span>
+              <span class="aw-agent-project-meta">
+                <b id="ai-agent-workspace-name">选择项目文件夹</b>
+                <em id="ai-agent-workspace-path">打开本地目录开始工作</em>
+              </span>
+              <span class="aw-agent-project-plus">+</span>
+            </button>
+          </div>
+
+          <div class="aw-agent-side-section aw-agent-side-tasks">
+            <div class="aw-agent-side-title">
+              <span>默认</span>
+              <button type="button" id="ai-agent-history-btn" title="任务历史">◷</button>
+            </div>
+            <div class="aw-agent-task-list" id="ai-agent-task-list">
+              <div class="aw-agent-side-empty">
+                <span class="aw-agent-side-empty-icon">
+                  <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.5 8.5 0 0 1-12.6 7.4L3 21l2.1-5.4A8.5 8.5 0 1 1 21 11.5Z"/></svg>
+                </span>
+                <b>暂无任务</b>
+                <em>从右侧输入框开始第一个任务</em>
+              </div>
+            </div>
+          </div>
+
+          <div class="aw-agent-side-foot">
+            <div class="aw-agent-user">
+              <span class="aw-agent-avatar">班</span>
+              <span class="aw-agent-user-meta">
+                <b>班级服务</b>
+                <em id="ai-agent-user-edition">创作者版</em>
+              </span>
+              <button type="button" id="ai-agent-settings" title="AI 设置">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 1.56V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 9 19.4a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.56-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.56V3a2 2 0 1 1 4 0v.09A1.7 1.7 0 0 0 15 4.6a1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9c.24.59.82 1 1.56 1H21a2 2 0 1 1 0 4h-.09c-.74 0-1.32.41-1.56 1z"/></svg>
+              </button>
+            </div>
+          </div>
+        </aside>
+
+        <main class="aw-agent-main">
+          <header class="aw-agent-main-head">
+            <div class="aw-agent-crumb" id="ai-agent-crumb">
+              <span class="aw-agent-crumb-dot"></span>
+              <span id="ai-agent-crumb-text">新任务</span>
+            </div>
+            <div class="aw-agent-head-actions">
+              <button type="button" class="aw-agent-ide-btn" id="ai-agent-ide-toggle">
+                <span>IDE</span>
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m7 9 3 3-3 3M13 15h4"/></svg>
+              </button>
+              <button type="button" class="aw-agent-head-icon" id="ai-agent-rail-toggle" title="切换侧栏">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M9 5v14"/></svg>
+              </button>
+            </div>
+          </header>
+
+          <div class="aw-agent-home" id="ai-agent-home">
+            <div class="aw-agent-hero">
+              <div class="aw-agent-hero-badge">CREATOR AGENT</div>
+              <h1>Build With Agent</h1>
+              <p class="aw-agent-hero-sub">从理清需求到交付代码，端到端完成你的项目</p>
+
+              <div class="aw-agent-home-attachments hidden" id="ai-agent-attachments"></div>
+              <input type="file" id="ai-agent-file-input" class="hidden" multiple>
+              <div class="aw-agent-home-composer">
+                <textarea id="ai-agent-home-input" rows="2" placeholder="不止写好每一行代码，从理清需求到上线——端到端交付生产级成果。"></textarea>
+                <div class="aw-agent-home-bar">
+                  <button type="button" class="aw-agent-square-btn" id="ai-agent-home-attach" title="添加文件">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+                  </button>
+                  <button type="button" class="aw-agent-pill" id="ai-agent-approval">
+                    <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4 4L19 6"/></svg>
+                    <span id="ai-agent-approval-label">自动审批</span>
+                    <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+                  </button>
+                  <button type="button" class="aw-agent-square-btn aw-agent-square-soft" id="ai-agent-home-files" title="附件">
+                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5 12.5 20a5.5 5.5 0 0 1-7.8-7.8l8.5-8.5a3.7 3.7 0 0 1 5.2 5.2l-8.5 8.5a1.8 1.8 0 0 1-2.6-2.6l7.8-7.8"/></svg>
+                  </button>
+                  <span class="aw-agent-bar-spacer"></span>
+                  <button type="button" class="aw-agent-pill aw-agent-model-pill" id="ai-agent-model">
+                    <span class="aw-agent-model-dot"></span>
+                    <span id="ai-agent-model-label">DeepSeek-V4.1-Flash</span>
+                    <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+                  </button>
+                  <button type="button" class="aw-agent-square-btn" id="ai-agent-mic" title="语音输入">
+                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M9 21h6"/></svg>
+                  </button>
+                  <button type="button" class="aw-agent-send-circle" id="ai-agent-home-send" title="发送">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>
+                  </button>
+                </div>
+              </div>
+
+              <div class="aw-agent-folder-row">
+                <button type="button" class="aw-agent-local" id="ai-agent-local-btn">
+                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5.5" width="17" height="12" rx="2"/><path d="M2 20h20"/></svg>
+                  <span>本地</span>
+                </button>
+                <button type="button" class="aw-agent-folder-pick" id="ai-agent-folder-pick">
+                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 7A2.5 2.5 0 0 1 6 4.5h4l2 2h6A2.5 2.5 0 0 1 20.5 9v8A2.5 2.5 0 0 1 18 19.5H6A2.5 2.5 0 0 1 3.5 17Z"/></svg>
+                  <span id="ai-agent-folder-label">选择文件夹（可选）</span>
+                  <svg viewBox="0 0 24 24" width="10" height="10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+                </button>
+                <span class="aw-agent-folder-hint">Agent 只能访问你选择的项目</span>
+              </div>
+
+              <div class="aw-agent-suggestions" id="ai-agent-suggestions">
+                <button type="button" data-agent-suggest="应用开发">
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m8 8-4 4 4 4M16 8l4 4-4 4"/></svg>
+                  <span>应用开发</span>
+                </button>
+                <button type="button" data-agent-suggest="项目理解">
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5h16v13H4z"/><path d="M8 9h8M8 12.5h8M8 16h5"/></svg>
+                  <span>项目理解</span>
+                </button>
+                <button type="button" data-agent-suggest="游戏创意">
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 8h10a5 5 0 0 1 4.7 6.7l-.8 2.1a2.5 2.5 0 0 1-4.2.8L15 16H9l-1.7 1.6a2.5 2.5 0 0 1-4.2-.8l-.8-2.1A5 5 0 0 1 7 8Z"/><path d="M8 12h3M9.5 10.5v3M15.5 11h.01M18 13h.01"/></svg>
+                  <span>游戏创意</span>
+                </button>
+                <button type="button" data-agent-suggest="工具脚本">
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 6.5a3.5 3.5 0 0 0-4.8 4.2L4 16.4V20h3.6l5.7-5.7a3.5 3.5 0 0 0 4.2-4.8l-2.1 2.1-2.1-2.1z"/></svg>
+                  <span>工具脚本</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="aw-agent-panel hidden" id="ai-agent-panel">
+            <div class="aw-agent-panel-head">
+              <button type="button" id="ai-agent-panel-back" title="返回">←</button>
+              <h2 id="ai-agent-panel-title">插件市场</h2>
+            </div>
+            <div class="aw-agent-panel-body" id="ai-agent-panel-body"></div>
+          </div>
+
+          <div class="aw-agent-task hidden" id="ai-agent-task">
+            <div class="aw-agent-task-head">
+              <button type="button" class="aw-agent-back-home" id="ai-agent-task-back">← 返回首页</button>
+              <div class="aw-agent-task-title" id="ai-agent-task-title">新任务</div>
+              <button type="button" class="aw-agent-new-task-mini" id="ai-agent-new-chat">+ 新任务</button>
+            </div>
+            <div class="aw-agent-messages" id="ai-agent-messages"></div>
+            <div class="aw-agent-status" id="ai-agent-status"></div>
+            <div class="aw-agent-task-composer">
+              <textarea id="ai-agent-input" rows="2" placeholder="继续描述你的需求…"></textarea>
+              <div class="aw-agent-task-bar">
+                <button type="button" class="aw-agent-pill" id="ai-agent-task-folder">
+                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 7A2.5 2.5 0 0 1 6 4.5h4l2 2h6A2.5 2.5 0 0 1 20.5 9v8A2.5 2.5 0 0 1 18 19.5H6A2.5 2.5 0 0 1 3.5 17Z"/></svg>
+                  <span id="ai-agent-task-folder-label">本地</span>
+                </button>
+                <button type="button" class="aw-agent-pill" id="ai-agent-task-approval">
+                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4 4L19 6"/></svg>
+                  <span id="ai-agent-task-approval-label">自动审批</span>
+                </button>
+                <span class="aw-agent-bar-spacer"></span>
+                <button type="button" class="aw-agent-pill aw-agent-model-pill" id="ai-agent-task-model">
+                  <span class="aw-agent-model-dot"></span>
+                  <span id="ai-agent-task-model-label">DeepSeek-V4.1-Flash</span>
+                </button>
+                <button type="button" class="aw-agent-stop hidden" id="ai-agent-stop">停止</button>
+                <button type="button" class="aw-agent-send-circle" id="ai-agent-send" title="发送">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>
+                </button>
+              </div>
+              <div class="aw-agent-hint" id="ai-agent-hint">Enter 发送 · Shift + Enter 换行</div>
+            </div>
+          </div>
+
+          <div class="aw-agent-ide hidden" id="ai-agent-ide">
+            <div class="aw-agent-ide-head">
+              <div class="aw-agent-ide-title">项目工作区</div>
+              <div class="aw-agent-ide-actions">
+                <button type="button" id="ai-agent-open-folder">打开文件夹</button>
+                <button type="button" id="ai-agent-refresh">刷新</button>
+              </div>
+            </div>
+            <div class="aw-agent-grid">
+              <aside class="aw-agent-explorer">
+                <div class="aw-agent-pane-head">
+                  <span>资源管理器</span>
+                  <div class="aw-agent-pane-actions">
+                    <button type="button" id="ai-agent-open-folder-2" title="打开项目文件夹">
+                      <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M12 11v6M9 14h6"/></svg>
+                    </button>
+                    <button type="button" id="ai-agent-refresh-2" title="刷新文件树">
+                      <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 6.7"/><path d="M20 4v7h-7"/></svg>
+                    </button>
+                  </div>
+                </div>
+                <div class="aw-agent-tree" id="ai-agent-tree"></div>
+                <div class="aw-agent-tree-empty" id="ai-agent-tree-empty">
+                  <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>
+                  <span>还没有打开项目</span>
+                  <em>选择文件夹后，这里会显示代码文件</em>
+                </div>
+              </aside>
+
+              <main class="aw-agent-editor">
+                <div class="aw-agent-tabs" id="ai-agent-tabs"></div>
+                <div class="aw-agent-editor-head">
+                  <span class="aw-agent-file-path" id="ai-agent-file-path">未打开文件</span>
+                  <span class="aw-agent-file-state" id="ai-agent-file-state"></span>
+                  <button type="button" class="aw-agent-save" id="ai-agent-save" disabled>保存</button>
+                </div>
+                <div class="aw-agent-code-wrap">
+                  <div class="aw-agent-code-empty" id="ai-agent-code-empty">
+                    <svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m8 8-4 4 4 4M16 8l4 4-4 4M14 4l-4 16"/></svg>
+                    <b>选择文件开始阅读</b>
+                    <span>让 Agent 帮你阅读、修改或新建代码</span>
+                  </div>
+                  <div class="aw-agent-code-view hidden" id="ai-agent-code-view">
+                    <div class="aw-agent-line-numbers" id="ai-agent-line-numbers"></div>
+                    <pre class="aw-agent-code" id="ai-agent-code"></pre>
+                    <textarea class="aw-agent-code-input hidden" id="ai-agent-code-input" spellcheck="false"></textarea>
+                  </div>
+                </div>
+                <div class="aw-agent-editor-foot">
+                  <span id="ai-agent-editor-info">本地项目 · 只读取你选择的文件夹</span>
+                  <span id="ai-agent-cursor">双击代码进入编辑</span>
+                </div>
+              </main>
+
+              <aside class="aw-agent-ide-aside">
+                <div class="aw-agent-pane-head"><span>当前任务</span></div>
+                <div class="aw-agent-ide-task" id="ai-agent-ide-task-summary">
+                  <b>还没有进行中的任务</b>
+                  <span>返回首页描述需求，Agent 会在项目中读取和修改代码。</span>
+                </div>
+                <button type="button" class="aw-agent-back-task-btn" id="ai-agent-back-to-task">返回对话</button>
+              </aside>
+            </div>
+          </div>
+        </main>
+
+        <aside class="aw-agent-rail">
+          <button type="button" id="ai-agent-rail-new" title="新建任务">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+          </button>
+          <button type="button" id="ai-agent-rail-tasks" title="任务历史">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 12a8.5 8.5 0 1 0 2.5-6L3.5 8.5"/><path d="M3.5 3.5v5h5M12 7.5V12l3 1.8"/></svg>
+          </button>
+          <button type="button" id="ai-agent-rail-settings" title="设置">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 1.56V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 9 19.4a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.56-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.56V3a2 2 0 1 1 4 0v.09A1.7 1.7 0 0 0 15 4.6a1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9c.24.59.82 1 1.56 1H21a2 2 0 1 1 0 4h-.09c-.74 0-1.32.41-1.56 1z"/></svg>
+          </button>
+          <span class="aw-agent-rail-line"></span>
+          <button type="button" id="ai-agent-rail-collapse" title="折叠侧栏">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4z"/><path d="m9 9-3 3 3 3M15 9l3 3-3 3"/></svg>
+          </button>
+        </aside>
+      </div>
+      <div class="aw-agent-toast hidden" id="ai-agent-toast"></div>
+    </section>
+
+    <section class="aw-fa hidden" id="ai-firstaid-view">
+      <aside class="aw-fa-side">
+        <div class="aw-fa-brand">
+          <span class="aw-fa-mark">✚</span>
+          <div class="aw-fa-brand-text">
+            <b>急救箱</b>
+            <em>软件自救 · 隔离工作区</em>
+          </div>
+          <button type="button" class="aw-fa-close" id="ai-fa-back-chat" title="返回对话">×</button>
+        </div>
+
+        <div class="aw-fa-scroll">
+          <div class="aw-fa-card">
+            <div class="aw-fa-card-head">
+              <span>数据体检</span>
+              <button type="button" id="ai-fa-rediagnose">重新体检</button>
+            </div>
+            <div class="aw-fa-summary" id="ai-fa-summary"></div>
+            <div class="aw-fa-list" id="ai-fa-list"><div class="aw-fa-empty">正在体检…</div></div>
+            <div class="aw-fa-actions">
+              <button type="button" class="primary" id="ai-fa-repair">一键修复</button>
+              <button type="button" id="ai-fa-open-snapshots">打开快照目录</button>
+            </div>
+            <div class="aw-fa-sub">数据快照</div>
+            <div class="aw-fa-snapshots" id="ai-fa-snapshots"><div class="aw-fa-empty">正在读取快照…</div></div>
+          </div>
+
+          <div class="aw-fa-card">
+            <div class="aw-fa-card-head">
+              <span>软件自救</span>
+              <button type="button" id="ai-fa-status-refresh">刷新</button>
+            </div>
+            <div class="aw-fa-meta" id="ai-fa-meta">工作区读取中…</div>
+            <div class="aw-fa-actions">
+              <button type="button" class="primary" id="ai-fa-build">构建新版本</button>
+              <button type="button" id="ai-fa-apply" disabled>应用并重启</button>
+            </div>
+            <div class="aw-fa-actions">
+              <button type="button" id="ai-fa-open-workspace">打开工作区</button>
+              <button type="button" id="ai-fa-reset-workspace">重置工作区</button>
+            </div>
+            <div class="aw-fa-log" id="ai-fa-log"></div>
+            <div class="aw-fa-sub">历史版本备份</div>
+            <div class="aw-fa-backups" id="ai-fa-backups"><div class="aw-fa-empty">暂无备份</div></div>
+          </div>
+        </div>
+        <div class="aw-fa-foot">AI 只修改隔离工作区，应用前会自动备份当前版本</div>
+      </aside>
+
+      <main class="aw-fa-main">
+        <header class="aw-fa-head">
+          <div>
+            <h1>急救箱 · 软件自救</h1>
+            <p id="ai-fa-subtitle">描述问题或想改进的地方，我会在工作区修改源码；构建并确认后重启生效。</p>
+          </div>
+          <span class="aw-fa-tag">专业版 Pro 及以上</span>
+        </header>
+        <div class="aw-fa-chat ai-messages" id="ai-fa-messages"></div>
+        <div class="aw-fa-statusbar" id="ai-fa-statusbar"></div>
+        <div class="aw-fa-composer-wrap">
+          <div class="aw-fa-composer">
+            <textarea id="ai-fa-input" rows="2" placeholder="例如：首页欢迎语太单调，帮我改成更有诗意的句子…"></textarea>
+            <div class="aw-fa-bar">
+              <span class="aw-fa-hint">Enter 发送 · Shift + Enter 换行 · 修改只写入工作区</span>
+              <button type="button" class="aw-fa-stop hidden" id="ai-fa-stop">停止</button>
+              <button type="button" class="aw-fa-send" id="ai-fa-send" title="发送">↑</button>
+            </div>
+          </div>
+          <div class="aw-fa-note">急救箱不会直接改动安装目录；只有在构建后点击「应用并重启」才会生效。</div>
+        </div>
+      </main>
+    </section>
+
+    <div class="aw-drop" id="ai-drop">
+      <div class="aw-drop-card">
+        <span class="aw-drop-ico">
+          <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m6 10 6-6 6 6"/><path d="M4 20h16"/></svg>
+        </span>
+        <b>松开即可添加附件</b>
+        <span>支持图片、PDF、Word、PPT、Excel、文本等文件，最多 6 个</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- AI 设置页 -->
+  <section id="ai-settings-page" class="aw-settings hidden" aria-hidden="true">
+    <header class="aw-settings-head">
+      <div class="aw-settings-head-left">
+        <button type="button" class="aw-settings-back" id="ai-settings-back" title="返回对话">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+        </button>
+        <div>
+          <h2>AI 设置</h2>
+          <p>模型、生成参数与对话偏好</p>
+        </div>
+      </div>
+      <div class="aw-settings-head-right">
+        <span class="aw-settings-version">v4.1.0</span>
+      </div>
+    </header>
+
+    <div class="aw-settings-body">
+      <nav class="aw-settings-nav" id="ai-settings-nav">
+        <button type="button" class="aw-settings-tab active" data-tab="model">
+          <b>模型与密钥</b><span>服务商、API Key、模型</span>
+        </button>
+        <button type="button" class="aw-settings-tab" data-tab="providers">
+          <b>供应商管理</b><span>添加、测试、切换供应商</span>
+        </button>
+        <button type="button" class="aw-settings-tab" data-tab="generation">
+          <b>生成参数</b><span>随机性、长度、上下文</span>
+        </button>
+        <button type="button" class="aw-settings-tab" data-tab="chat">
+          <b>对话体验</b><span>发送方式、滚动、字号</span>
+        </button>
+        <button type="button" class="aw-settings-tab" data-tab="data">
+          <b>数据与隐私</b><span>数据访问、记忆、历史</span>
+        </button>
+        <button type="button" class="aw-settings-tab" data-tab="prompt">
+          <b>角色与提示词</b><span>自定义指令、回答风格</span>
+        </button>
+        <button type="button" class="aw-settings-tab" data-tab="about">
+          <b>关于</b><span>版本与本地存储</span>
+        </button>
+        <div class="aw-settings-nav-note">所有设置仅保存在本机，API Key 不会上传到任何服务器。</div>
+      </nav>
+
+      <div class="aw-settings-content" id="ai-settings-content">
+        <section class="aw-settings-panel active" data-panel="model">
+          <div class="aw-settings-panel-head">
+            <h3>模型与密钥</h3>
+            <p>支持 DeepSeek 及所有 OpenAI 兼容接口。切换服务商后仍可手动修改地址和模型。</p>
+          </div>
+          <div class="aw-provider-grid">
+            <button type="button" class="aw-provider-card active" data-provider="deepseek">
+              <span class="aw-provider-logo">DS</span>
+              <span class="aw-provider-info"><b>DeepSeek</b><small>deepseek-chat · 国内直连</small></span>
+              <span class="aw-provider-check">✓</span>
+            </button>
+            <button type="button" class="aw-provider-card" data-provider="openai">
+              <span class="aw-provider-logo openai">AI</span>
+              <span class="aw-provider-info"><b>OpenAI</b><small>gpt-4o-mini · 官方接口</small></span>
+              <span class="aw-provider-check">✓</span>
+            </button>
+            <button type="button" class="aw-provider-card" data-provider="custom">
+              <span class="aw-provider-logo custom">+</span>
+              <span class="aw-provider-info"><b>自定义</b><small>任意 OpenAI 兼容接口</small></span>
+              <span class="aw-provider-check">✓</span>
+            </button>
+          </div>
+
+          <div class="aw-settings-card">
+            <label class="aw-setting-label" for="ai-config-key">API Key</label>
+            <div class="aw-input-group">
+              <input type="password" id="ai-config-key" class="activation-code" spellcheck="false" autocomplete="off" placeholder="sk-...">
+              <button type="button" class="aw-input-action" id="ai-key-toggle">显示</button>
+            </div>
+            <div class="aw-setting-help">
+              <span class="ai-form-note" id="ai-config-key-status"></span>
+              <button type="button" class="aw-link-btn" id="ai-key-help">如何获取 Key？</button>
+            </div>
+
+            <label class="aw-setting-label" for="ai-config-base">接口地址</label>
+            <input type="text" id="ai-config-base" class="activation-code" spellcheck="false" placeholder="https://api.deepseek.com">
+
+            <label class="aw-setting-label" for="ai-config-model">模型名称</label>
+            <input type="text" id="ai-config-model" class="activation-code" spellcheck="false" placeholder="deepseek-chat">
+            <div class="ai-form-note">发送图片需要模型支持视觉识别；纯文本模型只能读取文件中的文字。</div>
+          </div>
+
+          <div class="aw-settings-inline">
+            <button type="button" class="aw-settings-btn ghost" id="ai-config-test">测试连接</button>
+            <span class="ai-form-note">保存前可以先测试 Key、地址和模型是否可用。</span>
+          </div>
+        </section>
+
+        <section class="aw-settings-panel" data-panel="providers">
+          <div class="aw-settings-panel-head aw-panel-head-row">
+            <div>
+              <h3>供应商管理</h3>
+              <p>保存多个 OpenAI 兼容供应商，随时切换或测试连接。每个供应商的 Key 单独加密保存在本机。</p>
+            </div>
+            <button type="button" class="aw-settings-btn primary small" id="ai-provider-add">+ 添加供应商</button>
+          </div>
+
+          <div class="aw-provider-manage-list" id="ai-provider-list"></div>
+          <div class="aw-provider-empty" id="ai-provider-empty">
+            <div class="aw-provider-empty-icon">+</div>
+            <b>还没有自定义供应商</b>
+            <p>添加常用的接口地址、模型和 API Key，之后可以一键切换和测试。</p>
+            <button type="button" class="aw-settings-btn ghost small" id="ai-provider-empty-add">添加第一个供应商</button>
+          </div>
+
+          <div class="aw-settings-card aw-provider-form hidden" id="ai-provider-form">
+            <div class="aw-provider-form-head">
+              <div>
+                <h4 id="ai-provider-form-title">添加供应商</h4>
+                <p>支持任何兼容 OpenAI Chat Completions 协议的服务。</p>
+              </div>
+              <button type="button" class="aw-input-action" id="ai-provider-cancel">取消</button>
+            </div>
+            <label class="aw-setting-label" for="ai-provider-name">供应商名称</label>
+            <input type="text" id="ai-provider-name" class="activation-code" maxlength="40" placeholder="例如：DeepSeek 备用、校内网关">
+            <label class="aw-setting-label" for="ai-provider-base">接口地址</label>
+            <input type="text" id="ai-provider-base" class="activation-code" spellcheck="false" placeholder="https://api.example.com/v1">
+            <label class="aw-setting-label" for="ai-provider-model">模型名称</label>
+            <input type="text" id="ai-provider-model" class="activation-code" spellcheck="false" placeholder="deepseek-chat">
+            <label class="aw-setting-label" for="ai-provider-key">API Key</label>
+            <div class="aw-input-group">
+              <input type="password" id="ai-provider-key" class="activation-code" spellcheck="false" autocomplete="off" placeholder="留空则继续使用已保存的 Key">
+              <button type="button" class="aw-input-action" id="ai-provider-key-toggle">显示</button>
+            </div>
+            <div class="ai-form-note" id="ai-provider-form-status"></div>
+            <div class="aw-provider-form-actions">
+              <button type="button" class="aw-settings-btn ghost" id="ai-provider-test-save">测试连接</button>
+              <button type="button" class="aw-settings-btn primary" id="ai-provider-save">保存供应商</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="aw-settings-panel" data-panel="generation">
+          <div class="aw-settings-panel-head">
+            <h3>生成参数</h3>
+            <p>控制回答的随机性、长度和上下文范围，默认值适合大多数场景。</p>
+          </div>
+          <div class="aw-settings-card">
+            <div class="aw-setting-block">
+              <div class="aw-setting-head">
+                <div><b>温度 Temperature</b><small>数值越低越稳定，建议不超过 1.0；过高容易重复或乱码。</small></div>
+                <span class="aw-setting-value" id="ai-temperature-value">0.7</span>
+              </div>
+              <input type="range" id="ai-config-temperature" min="0" max="1" step="0.1" value="0.7">
+              <div class="aw-range-scale"><span>更稳定</span><span>更有创意</span></div>
+            </div>
+
+            <div class="aw-setting-block">
+              <div class="aw-setting-head">
+                <div><b>Top P</b><small>控制候选词范围，通常保持 1 即可。</small></div>
+                <span class="aw-setting-value" id="ai-topp-value">1.00</span>
+              </div>
+              <input type="range" id="ai-config-topp" min="0" max="1" step="0.05" value="1">
+              <div class="aw-range-scale"><span>更精确</span><span>更多样</span></div>
+            </div>
+
+            <div class="aw-setting-row">
+              <div><b>最大输出 Token</b><small>0 表示由模型自动决定，过大可能增加费用。</small></div>
+              <input type="number" id="ai-config-maxtokens" class="aw-number-input" min="0" max="8192" step="128" value="0">
+            </div>
+
+            <div class="aw-setting-row">
+              <div><b>上下文消息数</b><small>每次发送给模型的历史消息数量，越多越连贯，费用也越高。</small></div>
+              <select id="ai-config-context" class="aw-select">
+                <option value="10">10 条</option>
+                <option value="20" selected>20 条</option>
+                <option value="30">30 条</option>
+                <option value="50">50 条</option>
+              </select>
+            </div>
+          </div>
+          <div class="aw-settings-tip">修改生成参数后，新的对话请求会立即使用；已经生成的回答不会改变。</div>
+        </section>
+
+        <section class="aw-settings-panel" data-panel="chat">
+          <div class="aw-settings-panel-head">
+            <h3>对话体验</h3>
+            <p>调整输入方式、滚动行为和界面字号。</p>
+          </div>
+          <div class="aw-settings-card">
+            <label class="aw-switch-row">
+              <div><b>Enter 直接发送</b><small>关闭后使用 Ctrl + Enter 发送，Enter 换行。</small></div>
+              <span class="aw-switch"><input type="checkbox" id="ai-config-enter" checked><i></i></span>
+            </label>
+            <label class="aw-switch-row">
+              <div><b>自动滚动到最新消息</b><small>AI 回复时自动跟随到底部。</small></div>
+              <span class="aw-switch"><input type="checkbox" id="ai-config-autoscroll" checked><i></i></span>
+            </label>
+            <label class="aw-switch-row">
+              <div><b>显示消息时间</b><small>在每条消息下方显示发送时间。</small></div>
+              <span class="aw-switch"><input type="checkbox" id="ai-config-timestamps"><i></i></span>
+            </label>
+            <label class="aw-switch-row">
+              <div><b>显示思考过程</b><small>回答前先展示简要推理步骤；会增加少量输出 Token。</small></div>
+              <span class="aw-switch"><input type="checkbox" id="ai-config-thinking" checked><i></i></span>
+            </label>
+            <div class="aw-setting-row">
+              <div><b>界面字号</b><small>调整对话内容的显示大小。</small></div>
+              <select id="ai-config-fontsize" class="aw-select">
+                <option value="normal" selected>标准</option>
+                <option value="large">大号</option>
+              </select>
+            </div>
+          </div>
+          <div class="aw-settings-tip">输入框下方的快捷键提示会随发送方式自动变化。</div>
+        </section>
+
+        <section class="aw-settings-panel" data-panel="data">
+          <div class="aw-settings-panel-head">
+            <h3>数据与隐私</h3>
+            <p>控制 AI 可以读取什么、记住什么，以及对话是否保存在本机。</p>
+          </div>
+          <div class="aw-settings-card">
+            <label class="aw-switch-row">
+              <div><b>允许读取班级数据</b><small>开启后才能查询或修改班级数据；修改前仍会逐次弹窗确认。</small></div>
+              <span class="aw-switch"><input type="checkbox" id="ai-config-data"><i></i></span>
+            </label>
+            <label class="aw-switch-row">
+              <div><b>启用长期记忆</b><small>AI 会记住你的偏好和规则，仅保存在本机。</small></div>
+              <span class="aw-switch"><input type="checkbox" id="ai-config-memory"><i></i></span>
+            </label>
+            <div class="aw-setting-row">
+              <div><b>长期记忆内容</b><small>查看或清空已经保存的记忆。</small></div>
+              <button type="button" class="aw-settings-btn ghost small" id="ai-memory-open">查看记忆</button>
+            </div>
+            <label class="aw-switch-row">
+              <div><b>保存对话历史</b><small>关闭后新对话不会写入本机历史记录。</small></div>
+              <span class="aw-switch"><input type="checkbox" id="ai-config-save-history" checked><i></i></span>
+            </label>
+          </div>
+          <div class="aw-settings-danger">
+            <div><b>清空全部对话</b><small>删除本机保存的所有历史对话，不可恢复。</small></div>
+            <button type="button" class="aw-settings-btn danger small" id="ai-settings-clear-chats">清空对话</button>
+          </div>
+        </section>
+
+        <section class="aw-settings-panel" data-panel="prompt">
+          <div class="aw-settings-panel-head">
+            <h3>角色与提示词</h3>
+            <p>让 AI 更符合你的教学场景和表达习惯。</p>
+          </div>
+          <div class="aw-settings-card">
+            <label class="aw-setting-label" for="ai-config-instructions">自定义指令</label>
+            <textarea id="ai-config-instructions" class="aw-textarea" maxlength="2000" rows="5" placeholder="例如：回答时先给结论，再给步骤；涉及成绩分析时使用表格；不要使用夸张语气。"></textarea>
+            <div class="aw-setting-help">
+              <span class="ai-form-note">仅对你生效，会随每次请求发送给模型。</span>
+              <span class="aw-char-count" id="ai-instructions-count">0 / 2000</span>
+            </div>
+            <div class="aw-setting-row">
+              <div><b>回答风格</b><small>控制回答的详细程度。</small></div>
+              <select id="ai-config-style" class="aw-select">
+                <option value="balanced" selected>平衡</option>
+                <option value="concise">简洁</option>
+                <option value="detailed">详细</option>
+              </select>
+            </div>
+            <div class="aw-setting-row">
+              <div><b>回答语言</b><small>默认使用简体中文，也可以跟随提问语言。</small></div>
+              <select id="ai-config-language" class="aw-select">
+                <option value="zh" selected>简体中文</option>
+                <option value="en">English</option>
+                <option value="auto">跟随提问</option>
+              </select>
+            </div>
+          </div>
+          <div class="aw-settings-tip">自定义指令不会覆盖系统的数据安全规则和修改确认流程。</div>
+        </section>
+
+        <section class="aw-settings-panel" data-panel="about">
+          <div class="aw-settings-panel-head">
+            <h3>关于</h3>
+            <p>班级服务管理系统 · 班级 AI 助手</p>
+          </div>
+          <div class="aw-settings-card aw-about-card">
+            <div class="aw-about-row"><span>当前版本</span><b>4.1.0</b></div>
+            <div class="aw-about-row"><span>AI 接口</span><b>OpenAI 兼容协议</b></div>
+            <div class="aw-about-row"><span>数据存储</span><b>仅保存在本机</b></div>
+            <div class="aw-about-row"><span>公式渲染</span><b>本地 KaTeX · 离线可用</b></div>
+          </div>
+          <div class="aw-settings-tip">API 费用由你自己的账号承担。API Key 使用系统安全存储加密保存在本机，不会上传到班级服务管理系统服务器。</div>
+        </section>
+      </div>
+    </div>
+
+    <footer class="aw-settings-foot">
+      <div class="ai-form-note" id="ai-config-status"></div>
+      <div class="aw-settings-actions">
+        <button type="button" class="aw-settings-btn ghost" id="ai-settings-reset">恢复默认</button>
+        <button type="button" class="aw-settings-btn primary" id="ai-config-save">保存设置</button>
+      </div>
+    </footer>
+  </section>
+
+  <!-- 长期记忆 -->
+  <div id="ai-memory-modal" class="activation-mask hidden aw-modal">
+    <div class="activation-card ai-config-card aw-modal-card">
+      <div class="activation-head">
+        <div>
+          <h2>长期记忆</h2>
+          <p>仅保存在本机，可随时清空；关闭长期记忆后不会发送给模型。</p>
+        </div>
+        <button type="button" class="activation-x" id="ai-memory-close" title="关闭">×</button>
+      </div>
+      <div id="ai-memory-list" class="ai-memory-list"></div>
+      <div class="activation-actions">
+        <button type="button" class="btn btn-sm" id="ai-memory-clear">清空全部</button>
+        <button type="button" class="btn btn-primary btn-sm" id="ai-memory-done">完成</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- AI 修改确认 -->
+  <div id="ai-confirm-modal" class="activation-mask hidden aw-modal">
+    <div class="activation-card ai-confirm-card aw-modal-card aw-confirm-card">
+      <div class="activation-head">
+        <div>
+          <h2>AI 请求修改数据</h2>
+          <p id="ai-confirm-summary">请确认是否执行这次修改。</p>
+        </div>
+      </div>
+      <pre id="ai-confirm-args" class="ai-confirm-args"></pre>
+      <div class="activation-actions">
+        <button type="button" class="btn btn-sm" id="ai-confirm-cancel">取消</button>
+        <button type="button" class="btn btn-danger btn-sm" id="ai-confirm-ok">确认执行</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 图片预览 -->
+  <div id="ai-lightbox" class="aw-lightbox hidden">
+    <img id="ai-lightbox-img" alt="">
+    <button type="button" class="aw-lightbox-x" id="ai-lightbox-x" title="关闭">×</button>
+  </div>
+
+  <script src="vendor/katex/katex.min.js"></script>
+  <script src="ai.js"></script>
+</body>
+</html>
+
+

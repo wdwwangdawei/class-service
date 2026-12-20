@@ -64,7 +64,6 @@ window.app = {
     this.bindInputGuard();
     this.initRemoteUpdateListener();
     this.initIslandListeners();
-    this.checkLicenseAndStart();
   },
 
   showHomeQuote() {
@@ -226,6 +225,10 @@ window.app = {
     document.querySelectorAll('[data-feature]').forEach(function (el) {
       var feature = el.getAttribute('data-feature');
       if (feature) el.classList.toggle('hidden', features.indexOf(feature) === -1);
+    });
+    var hasAi = features.indexOf('ai') !== -1;
+    document.querySelectorAll('[data-ai-lock]').forEach(function (el) {
+      el.classList.toggle('hidden', hasAi);
     });
     var sidebar = document.getElementById('sidebar-edition');
     if (sidebar) {
@@ -719,6 +722,82 @@ window.app = {
         this.renderDownloadProgress(progress);
       });
     }
+    if (window.electronAPI.onUpdateForceStart) {
+      window.electronAPI.onUpdateForceStart((info) => {
+        this.hideUpdateCountdown();
+        const dlg = document.getElementById('update-downloading');
+        const curEl = document.getElementById('download-update-cur');
+        if (curEl) curEl.textContent = (info && info.currentVersion) || this._appVersion || '';
+        const verEl = document.getElementById('download-update-ver');
+        if (verEl) verEl.textContent = (info && info.latestVersion) || '';
+        this._pendingUpdate = info || this._pendingUpdate;
+        this._updateTotal = Number(info && info.downloadSize) || 0;
+        this.renderDownloadProgress({ percent: 0, transferred: 0, total: this._updateTotal });
+        if (dlg) dlg.classList.remove('hidden');
+      });
+    }
+    if (window.electronAPI.onUpdateForceFailed) {
+      window.electronAPI.onUpdateForceFailed((data) => {
+        const dlg = document.getElementById('update-downloading');
+        if (dlg) dlg.classList.add('hidden');
+        if (data && data.deadline) this.startUpdateCountdown(data.deadline);
+        this.showToast('自动更新下载失败，5 分钟后将自动重试');
+      });
+    }
+    // 页面重新加载后恢复「稍后更新」倒计时
+    if (window.electronAPI.getUpdateState) {
+      window.electronAPI.getUpdateState().then((state) => {
+        if (state && state.deadline) this.startUpdateCountdown(state.deadline);
+      }).catch(() => {});
+    }
+  },
+
+  // 稍后更新：关闭弹窗并在 10 分钟后自动下载安装
+  async postponeUpdate() {
+    const modal = document.getElementById('remote-update-modal');
+    if (modal) modal.classList.add('hidden');
+    let result = null;
+    try {
+      result = await window.electronAPI.postponeUpdate(this._pendingUpdate);
+    } catch (e) {}
+    if (result && result.success && result.deadline) {
+      this.startUpdateCountdown(result.deadline);
+      this.showToast(result.alreadyScheduled
+        ? '自动更新已安排，无法再次推迟，将在倒计时结束后自动安装'
+        : '已选择稍后更新，将在 10 分钟后自动下载并安装');
+    } else {
+      if (result && result.error) this.showToast(result.error);
+      this.hideUpdateCountdown();
+    }
+  },
+
+  startUpdateCountdown(deadline) {
+    this._updateDeadline = Number(deadline) || 0;
+    const pill = document.getElementById('update-countdown');
+    if (!this._updateDeadline || !pill) return;
+    pill.classList.remove('hidden');
+    const textEl = document.getElementById('update-countdown-text');
+    const render = () => {
+      const remain = Math.max(0, Math.round((this._updateDeadline - Date.now()) / 1000));
+      if (textEl) {
+        textEl.textContent = remain > 0
+          ? '将在 ' + this._formatRemain(remain) + ' 后自动下载并安装更新'
+          : '正在准备更新，请稍候…';
+      }
+    };
+    render();
+    if (this._updateCountdownTimer) clearInterval(this._updateCountdownTimer);
+    this._updateCountdownTimer = setInterval(render, 1000);
+  },
+
+  hideUpdateCountdown() {
+    if (this._updateCountdownTimer) {
+      clearInterval(this._updateCountdownTimer);
+      this._updateCountdownTimer = null;
+    }
+    this._updateDeadline = 0;
+    const pill = document.getElementById('update-countdown');
+    if (pill) pill.classList.add('hidden');
   },
 
   initIslandListeners() {
@@ -728,6 +807,70 @@ window.app = {
     if (window.electronAPI.onIslandNavigate) {
       window.electronAPI.onIslandNavigate((page) => this.navigateFromIsland(page));
     }
+    if (window.electronAPI.onAiNavigate) {
+      window.electronAPI.onAiNavigate((page) => this.navigateFromAi(page));
+    }
+    if (window.electronAPI.onLicenseRequired) {
+      window.electronAPI.onLicenseRequired((data) => {
+        this.showActivationModal((data && data.feature) || 'AI 助手');
+      });
+    }
+    if (window.electronAPI.onAiOpenTable) {
+      window.electronAPI.onAiOpenTable((data) => this.openTableFromAi(data));
+    }
+    if (window.electronAPI.onAiDataChanged) {
+      window.electronAPI.onAiDataChanged((data) => this.refreshAfterAi(data));
+    }
+  },
+
+  // AI 助手直接打开某张表格
+  openTableFromAi(data) {
+    if (!data || !data.id) return;
+    if (data.type === 'score') this.showScoreEditor(data.id);
+    else this.showTableEditor(data.id);
+  },
+
+  // AI 修改数据后，主界面按当前页面刷新
+  refreshAfterAi(data) {
+    if (this.isLocked) return;
+    var section = this.currentSection;
+    var scope = (data && data.scope) || 'all';
+    var toast = (msg) => { try { this.showToast(msg); } catch (e) {} };
+    if (section === 'editor' || section === 'score-editor') {
+      toast('AI 已更新数据，返回列表后重新打开可查看最新内容');
+      return;
+    }
+    if (section === 'main-menu') { this.showMainMenu(); return; }
+    if (section === 'manage') { this.showManageTables(); return; }
+    if (section === 'roster-page') { this.showRosterPage(); return; }
+    if (section === 'homework-page') { this.showHomeworkPage(); return; }
+    if (section === 'rank-system') { this.showRankSystem(); return; }
+    if (section === 'seat-page') { this.showSeatArrangement(); return; }
+    if (section === 'island-page') { this.showIslandPage(); return; }
+    if (section === 'password-manage') { this.showSettings(); return; }
+    if (section === 'backup-manage') { this.showBackupManage(); return; }
+    if (section === 'converter-page') { this.showConverterPage(); return; }
+    toast(scope === 'all' ? 'AI 已更新软件数据' : 'AI 已更新数据');
+  },
+
+  // AI 助手窗口发起的页面跳转
+  navigateFromAi(page) {
+    if (!page) return;
+    var map = {
+      home: () => this.showMainMenu(),
+      manage: () => this.navManage('ranking'),
+      roster: () => this.showRosterPage(),
+      seat: () => this.showSeatArrangement(),
+      score: () => this.navManage('score'),
+      homework: () => this.showHomeworkPage(),
+      grade: () => this.showRankSystem(),
+      island: () => this.showIslandPage(),
+      converter: () => this.showConverterPage(),
+      backup: () => this.showBackupManage(),
+      settings: () => this.showSettings()
+    };
+    var fn = map[page];
+    if (typeof fn === 'function') fn();
   },
 
   // 灵动岛发起的页面跳转：主界面启动完成后才能生效，避免被启动流程切回首页
@@ -859,6 +1002,9 @@ window.app = {
         alert('发现新版本 v' + info.latestVersion + '，但更新安装包暂未就绪。\n请稍后重试，或前往 GitHub Releases 页面手动下载。');
         return;
       }
+      // 用户主动立即更新时，取消稍后更新的强制安装倒计时
+      try { await window.electronAPI.cancelForcedUpdate(); } catch (e) {}
+      this.hideUpdateCountdown();
       document.getElementById('remote-update-modal').classList.add('hidden');
       this._updateTotal = Number(info.downloadSize) || this._updateTotal || 0;
       const curEl = document.getElementById('download-update-cur');
@@ -909,20 +1055,24 @@ window.app = {
 
   animateSplash() {
     const splash = document.getElementById('splash');
-    const progress = document.getElementById('splash-progress');
     const appEl = document.getElementById('app');
-    let value = 0;
-    const interval = setInterval(() => {
-      value += 4;
-      progress.style.width = value + '%';
-      if (value >= 100) clearInterval(interval);
-    }, 80);
-
+    const loading = document.getElementById('splash-loading');
     setTimeout(() => {
-      splash.classList.add('hidden');
-      appEl.classList.remove('hidden');
+      if (loading) loading.textContent = '正在准备工作区…';
+    }, 780);
+    setTimeout(() => {
+      if (loading) loading.textContent = '即将进入…';
+    }, 1950);
+    setTimeout(() => {
+      if (splash) {
+        // 先播放淡出动画，再从布局中移除
+        splash.classList.add('splash-out');
+        setTimeout(() => splash.classList.add('hidden'), 460);
+      }
+      if (appEl) appEl.classList.remove('hidden');
+      this.checkLicenseAndStart();
       this.checkPasswordNeeded();
-    }, 2500);
+    }, 2600);
   },
 
   async checkPasswordNeeded() {
@@ -1171,6 +1321,34 @@ window.app = {
     toggle.classList.toggle('is-open', willShow);
   },
 
+  openOfficialWebsite() {
+    if (window.electronAPI && window.electronAPI.openOfficialSite) {
+      var self = this;
+      window.electronAPI.openOfficialSite().then(function (res) {
+        if (!res || !res.success) self.showToast('打开官方网站失败，请稍后重试', 'warn');
+      });
+    } else {
+      window.open('https://wdwwangdawei.github.io/class-service/', '_blank');
+    }
+  },
+
+  openSourceRepo() {
+    var url = 'https://github.com/wdwwangdawei/class-service';
+    if (window.electronAPI && window.electronAPI.openExternal) {
+      var self = this;
+      window.electronAPI.openExternal(url).then(function (res) {
+        if (!res || !res.success) self.showToast('打开开源仓库失败，请稍后重试', 'warn');
+      });
+    } else {
+      window.open(url, '_blank');
+    }
+  },
+
+  showLicenseSheet() {
+    var sheet = document.getElementById('license-sheet');
+    if (sheet) sheet.classList.add('show');
+  },
+
   showSponsorSheet() {
     var sheet = document.getElementById('sponsor-sheet');
     if (sheet) sheet.classList.add('show');
@@ -1378,6 +1556,21 @@ window.app = {
   navManage(filter) {
     this.manageFilter = filter || 'ranking';
     this.showManageTables();
+  },
+
+  // 独立 AI 助手窗口
+  async openAiWindow() {
+    try {
+      var result = await window.electronAPI.openAiWindow();
+      if (result && result.success) return;
+      if (result && result.licenseRequired) {
+        this.showActivationModal('AI 助手');
+        return;
+      }
+      if (result && result.error) {
+        window.electronAPI.confirmBox({ title: '无法打开 AI 助手', message: result.error, buttons: ['知道了'] });
+      }
+    } catch (e) {}
   },
 
   goBack() {
@@ -2225,11 +2418,13 @@ window.app = {
   },
 
   // ===== 每周之星 =====
-  showWeeklyStar() {
-    const all = this.loadAllTables();
-    if (all.length === 0) return;
-    // 找最新的表格
-    const latest = all.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0))[0];
+  async showWeeklyStar() {
+    const all = await window.electronAPI.loadTables();
+    if (!all || all.length === 0) return;
+    // 找最新的量化表
+    const ranking = all.filter(t => (t.type || 'ranking') === 'ranking' && Array.isArray(t.rows));
+    if (ranking.length === 0) return;
+    const latest = ranking.sort((a, b) => new Date(b.createdAt || b.created_at || 0) - new Date(a.createdAt || a.created_at || 0))[0];
     if (!latest) return;
     const table = latest;
     const skipName = '——';
@@ -3242,6 +3437,7 @@ window.app = {
       const parts = ['表格 ' + (s.tableCount || 0) + ' 个'];
       if (s.rosterCount) parts.push('学生 ' + s.rosterCount + ' 人');
       if (s.homeworkCount) parts.push('作业记录 ' + s.homeworkCount + ' 条');
+      if (s.rankStudentCount) parts.push('段位学生 ' + s.rankStudentCount + ' 人');
       this.showBackupMessage(true, '✓ 完整备份已导出\n' + result.path + '\n内容：' + parts.join(' · '));
     } catch (e) {
       this.showBackupMessage(false, '✗ 导出失败：' + e.message);
@@ -3266,7 +3462,8 @@ window.app = {
         '软件版本：v' + (s.version || '未知'),
         '',
         '内容：' + (s.tableCount || 0) + ' 个表格（量化表 ' + (s.rankingCount || 0) + '、成绩表 ' + (s.scoreCount || 0) + '、座位表 ' + (s.seatCount || 0) + '）',
-        '学生名单 ' + (s.rosterCount || 0) + ' 人 · 作业记录 ' + (s.homeworkCount || 0) + ' 条'
+        '学生名单 ' + (s.rosterCount || 0) + ' 人 · 作业记录 ' + (s.homeworkCount || 0) + ' 条' +
+          (s.rankStudentCount ? ' · 段位 ' + s.rankStudentCount + ' 人/' + (s.rankExamCount || 0) + ' 次考试' : '')
       ].join('\n');
       const choice = await window.electronAPI.confirmBox({
         title: '备份校验通过',
@@ -3279,7 +3476,7 @@ window.app = {
       if (mode === 'overwrite') {
         const sure = await window.electronAPI.confirmBox({
           title: '确认覆盖',
-          message: '覆盖后当前所有表格、学生名单和作业记录都会被备份内容替换。\n\n恢复前会自动保存一份当前数据快照，确认继续吗？',
+          message: '覆盖后当前所有表格、学生名单、作业记录和段位数据都会被备份内容替换。\n\n恢复前会自动保存一份当前数据快照，确认继续吗？',
           buttons: ['确认覆盖', '取消']
         });
         if (sure !== 0) return;
@@ -3294,6 +3491,7 @@ window.app = {
         const parts = ['新增表格 ' + result.tablesAdded + ' 个'];
         if (result.rosterAdded) parts.push('学生 ' + result.rosterAdded + ' 人');
         if (result.homeworkAdded) parts.push('作业记录 ' + result.homeworkAdded + ' 条');
+        if (result.rankRestored) parts.push('段位学生 ' + result.rankRestored + ' 人');
         summary = '✓ 合并完成：' + parts.join(' · ') + '\n当前共 ' + result.total + ' 个表格';
       } else {
         const roster = await window.electronAPI.rosterGet();
@@ -6666,6 +6864,42 @@ function parseCellScore(cell) {
   if (negative.includes(lower) || negative.includes(text)) return 0;
   return 0;
 }
+
+// 供 AI 读取当前界面状态（只读，不修改页面）
+window.__csmGetUiState = function () {
+  var active = document.querySelector('.section.active');
+  var modals = [];
+  document.querySelectorAll('.activation-mask, .modal, .aw-modal').forEach(function (el) {
+    if (!el || el.classList.contains('hidden')) return;
+    if (!el.offsetParent && el.getClientRects().length === 0) return;
+    var title = el.querySelector('h1, h2, h3, .modal-title, .activation-head h2');
+    modals.push({
+      id: el.id || '',
+      title: title ? String(title.textContent || '').trim().slice(0, 80) : ''
+    });
+  });
+  var editing = window.app && window.app.editingTable;
+  return {
+    page: active ? active.id : '',
+    section: window.app ? window.app.currentSection : '',
+    pageTitle: active ? String((active.querySelector('h1, h2, .section-title, .page-title') || {}).textContent || '').trim().slice(0, 80) : '',
+    isEditing: !!(window.app && window.app.isEditing),
+    editingTable: editing ? {
+      id: editing.id || '',
+      name: editing.name || '',
+      type: editing.type || 'ranking'
+    } : null,
+    modals: modals.slice(0, 8),
+    visibleText: active ? String(active.innerText || '').trim().slice(0, 1800) : '',
+    windowSize: { width: window.innerWidth, height: window.innerHeight }
+  };
+};
+
+window.__csmGetVisibleText = function () {
+  var active = document.querySelector('.section.active');
+  if (!active) return '';
+  return String(active.innerText || '').trim().slice(0, 6000);
+};
 
 window.app.init();
 

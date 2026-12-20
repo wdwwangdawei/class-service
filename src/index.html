@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
@@ -8,23 +8,44 @@
 </head>
 <body>
   <!-- 启动动画 -->
-  <div id="splash" class="splash">
-    <div class="splash-bg"></div>
+  <div id="splash" class="splash splash-pro">
+    <div class="splash-aurora"><span class="a1"></span><span class="a2"></span><span class="a3"></span></div>
+    <div class="splash-grid"></div>
+    <div class="splash-beam"></div>
     <div class="splash-content">
-      <div class="splash-icon"><span class="brand-glyph">班</span></div>
+      <div class="splash-orbit">
+        <span class="splash-halo"></span>
+        <span class="splash-ring"></span>
+        <span class="splash-dot"></span>
+        <svg class="splash-logo" viewBox="0 0 512 512" aria-hidden="true">
+          <defs>
+            <linearGradient id="spBg" x1="60" y1="40" x2="460" y2="476" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#1A46F0"/><stop offset="0.52" stop-color="#0E86FF"/><stop offset="1" stop-color="#1FE3FF"/></linearGradient>
+            <linearGradient id="spC" x1="176" y1="132" x2="352" y2="388" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#D6ECFF"/></linearGradient>
+            <filter id="spBlur" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="12"/></filter>
+          </defs>
+          <rect x="26" y="26" width="460" height="460" rx="118" fill="url(#spBg)"/>
+          <rect x="40" y="40" width="432" height="432" rx="104" fill="none" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="3.5"/>
+          <g transform="rotate(-26 256 256)">
+            <ellipse cx="256" cy="256" rx="196" ry="72" fill="none" stroke="#FFFFFF" stroke-opacity="0.72" stroke-width="10"/>
+            <circle cx="452" cy="256" r="34" fill="#96F6FF" opacity="0.6" filter="url(#spBlur)"/>
+            <circle cx="452" cy="256" r="18" fill="#FFFFFF"/>
+          </g>
+          <path d="M331 167A112 112 0 1 0 331 345" fill="none" stroke="url(#spC)" stroke-width="58" stroke-linecap="round"/>
+        </svg>
+      </div>
       <h1 class="splash-title">班级服务管理系统</h1>
-      <p class="splash-sub">Class Service Management System</p>
+      <p class="splash-sub">CLASS SERVICE MANAGER</p>
       <div class="splash-bar"><div id="splash-progress" class="splash-progress"></div></div>
-      <p class="splash-loading" id="splash-loading">正在加载资源...</p>
+      <p class="splash-loading" id="splash-loading">正在启动核心服务…</p>
     </div>
-    <div class="splash-copyright">请勿侵权，侵权必究，拒绝盗版</div>
+    <div class="splash-copyright">© 王大玮 · 保留所有权利</div>
   </div>
 
   <!-- 主容器 -->
   <div id="app" class="app hidden">
     <!-- 品牌栏 -->
     <header class="titlebar">
-      <div class="brand-mark">班</div>
+      <div class="brand-mark"><svg viewBox="0 0 512 512" aria-hidden="true"><defs><linearGradient id="bmBg" x1="60" y1="40" x2="460" y2="476" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#1A46F0"/><stop offset="0.52" stop-color="#0E86FF"/><stop offset="1" stop-color="#1FE3FF"/></linearGradient><linearGradient id="bmC" x1="176" y1="132" x2="352" y2="388" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#D6ECFF"/></linearGradient></defs><rect x="26" y="26" width="460" height="460" rx="118" fill="url(#bmBg)"/><rect x="40" y="40" width="432" height="432" rx="104" fill="none" stroke="#FFFFFF" stroke-opacity="0.2" stroke-width="10"/><g transform="rotate(-26 256 256)"><ellipse cx="256" cy="256" rx="196" ry="72" fill="none" stroke="#FFFFFF" stroke-opacity="0.7" stroke-width="14"/><circle cx="452" cy="256" r="20" fill="#FFFFFF"/></g><path d="M331 167A112 112 0 1 0 331 345" fill="none" stroke="url(#bmC)" stroke-width="58" stroke-linecap="round"/></svg></div>
       <span class="brand-name">班级服务管理系统</span>
       <span class="brand-sub">Class Service Manager</span>
       <div class="titlebar-spacer"></div>
@@ -67,6 +88,11 @@
         <button class="nav-item" data-page="converter" data-feature="converter" onclick="app.showConverterPage()">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4"/><path d="M10 12h5M10 16h3"/><path d="m16 14 2 2-2 2"/></svg>
           <span>格式转换</span>
+        </button>
+        <button class="nav-item" data-page="ai" data-ai-entry onclick="app.openAiWindow()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="7" width="16" height="12" rx="3"/><path d="M12 3v4M8 12h.01M16 12h.01M9 16h6"/></svg>
+          <span>AI 助手</span>
+          <em class="nav-ai-badge" data-ai-lock>PRO</em>
         </button>
         <button class="nav-item" data-page="grade" data-feature="grade" onclick="app.showRankSystem()">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2-5.5-2.9-5.5 2.9 1-6.2L3 9.6l6.2-.9Z"/></svg>
@@ -684,6 +710,12 @@
                   <div class="settings-text"><h3>版本与激活</h3><p id="settings-edition">普通版 · 未激活</p></div>
                   <div class="settings-arrow">›</div>
                 </div>
+                <div class="settings-item" data-ai-entry onclick="app.openAiWindow()">
+                  <div class="settings-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="7" width="16" height="12" rx="3"/><path d="M12 3v4M8 12h.01M16 12h.01M9 16h6"/></svg></div>
+                  <div class="settings-text"><h3>AI 助手</h3><p>API Key、接口地址与数据权限</p></div>
+                  <em class="settings-ai-badge" data-ai-lock>PRO</em>
+                  <div class="settings-arrow">›</div>
+                </div>
                 <div class="settings-item" onclick="app.showSecuritySettings()">
                   <div class="settings-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.4-3 8-7 10-4-2-7-5.6-7-10V6Z"/><path d="M9.5 12.2 11.2 14l3.4-3.6"/></svg></div>
                   <div class="settings-text"><h3>密码与安全</h3><p>启动与卸载密码保护、修改密码</p></div>
@@ -783,6 +815,30 @@
                     <div class="about-item-text"><h3>赞助开发者</h3><p>您的赞赏，定义价值</p></div>
                     <span class="about-arrow">›</span>
                   </div>
+
+                  <div id="about-official-site" class="about-item about-item-clickable" onclick="app.openOfficialWebsite()" title="在浏览器中打开官方网站">
+                    <div class="about-item-icon">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/></svg>
+                    </div>
+                    <div class="about-item-text"><h3>官方网站</h3><p>查看功能介绍与最新版本</p></div>
+                    <span class="about-arrow">›</span>
+                  </div>
+
+                  <div id="about-open-source" class="about-item about-item-clickable" onclick="app.openSourceRepo()" title="在浏览器中打开开源仓库">
+                    <div class="about-item-icon">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m8 7-5 5 5 5M16 7l5 5-5 5M13.5 4l-3 16"/></svg>
+                    </div>
+                    <div class="about-item-text"><h3>开源仓库</h3><p>GitHub · wdwwangdawei/class-service</p></div>
+                    <span class="about-arrow">›</span>
+                  </div>
+
+                  <div id="about-license" class="about-item about-item-clickable" onclick="app.showLicenseSheet()" title="查看开源协议与第三方组件许可">
+                    <div class="about-item-icon">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h7l4 4v14H7Z"/><path d="M14 3v4h4"/><path d="m9.5 14 1.8 1.8 3.4-3.6"/></svg>
+                    </div>
+                    <div class="about-item-text"><h3>开源协议</h3><p>MIT License · 第三方组件许可</p></div>
+                    <span class="about-arrow">›</span>
+                  </div>
                 </div>
 
                 <div class="about-dev-title">关于开发者</div>
@@ -794,7 +850,7 @@
                   </div>
                 </div>
 
-                <div class="about-copyright">制作者：高二3班 王大玮<br>版权由制作者所有 · 请勿侵权，侵权必究</div>
+                <div class="about-copyright">制作者：高二3班 王大玮<br>版权归制作者所有 · 源代码以 MIT 协议开源</div>
               </div>
 
               <div id="security-settings-form" class="hidden sub-page">
@@ -903,7 +959,7 @@
               <div class="form-head">
                 <h2>数据备份与恢复</h2>
               </div>
-              <p>完整备份包含全部表格、学生名单、作业登记和界面偏好（不含任何密码），可导出到 U 盘或任意文件夹；恢复前会自动校验并保存当前数据快照。</p>
+              <p>完整备份包含全部表格、学生名单、作业登记、段位数据和界面偏好（不含任何密码），可导出到 U 盘或任意文件夹；恢复前会自动校验并保存当前数据快照。</p>
               <div class="password-actions">
                 <button class="btn btn-success" onclick="app.doFullBackupExport()">导出到文件夹</button>
                 <button class="btn btn-primary" onclick="app.doFullBackupRestore()">校验并恢复</button>
@@ -1048,7 +1104,7 @@
       <div class="updater-card">
         <div class="updater-titlebar">
           <span>班级服务管理系统 更新器</span>
-          <button class="updater-x" type="button" aria-label="关闭" onclick="app.closeUpdater('remote-update-modal')">×</button>
+          <button class="updater-x" type="button" aria-label="关闭" onclick="app.postponeUpdate()">×</button>
         </div>
         <div class="updater-body">
           <h2 class="updater-h1">发现新版本</h2>
@@ -1064,9 +1120,10 @@
             <input type="checkbox" id="update-relaunch-available" checked onchange="app.setUpdateRelaunch(this.checked)">
             <span>更新完成后打开应用</span>
           </label>
+          <p class="updater-force-hint">选择「稍后更新」将在 10 分钟后自动下载并安装，期间可继续使用软件。</p>
           <div class="updater-actions">
-            <button class="btn updater-ghost" type="button" onclick="app.closeUpdater('remote-update-modal')">稍后</button>
-            <button class="btn updater-primary" type="button" onclick="app.downloadAndInstallUpdate()">立即更新</button>
+            <button class="btn updater-ghost" type="button" onclick="app.postponeUpdate()">稍后更新</button>
+            <button class="btn updater-primary" type="button" onclick="app.downloadAndInstallUpdate()">现在更新</button>
           </div>
         </div>
       </div>
@@ -1098,6 +1155,12 @@
           </label>
         </div>
       </div>
+    </div>
+
+    <!-- 稍后更新倒计时浮条 -->
+    <div id="update-countdown" class="update-countdown hidden">
+      <span class="update-countdown-dot"></span>
+      <span id="update-countdown-text">将在 10:00 后自动下载并安装更新</span>
     </div>
 
     <!-- 密码验证弹窗（危险操作） -->
@@ -1222,6 +1285,16 @@
               <li>专业版全部功能</li>
               <li>桌面灵动岛</li>
               <li>格式转换（Excel / CSV / PDF）</li>
+              <li>AI 助手（用户自备 API Key）</li>
+            </ul>
+          </div>
+          <div class="edition-card edition-card-creator">
+            <div class="edition-card-head"><b>创作者版</b><em>需激活</em></div>
+            <ul>
+              <li>专业版 Pro 全部功能</li>
+              <li>创作者 Agent 代码工作区</li>
+              <li>项目文件树、代码编辑与搜索</li>
+              <li>AI 修改建议、差异预览与应用</li>
             </ul>
           </div>
         </div>
@@ -1279,6 +1352,34 @@
         <button type="button" class="btn btn-primary qq-copy" onclick="app.copyQq()">复制 QQ 号</button>
       </div>
       <p class="sheet-note">添加好友时请备注来意</p>
+    </div>
+  </div>
+
+  <!-- 开源协议弹窗 -->
+  <div id="license-sheet" class="sheet-mask" onclick="app.closeSheet(event, 'license-sheet')">
+    <div class="sheet-panel" onclick="event.stopPropagation()">
+      <div class="sheet-grabber"></div>
+      <div class="sheet-head">
+        <h3>开源协议</h3>
+        <button type="button" class="sheet-close" onclick="app.closeSheet(null, 'license-sheet')">×</button>
+      </div>
+      <p class="sheet-desc">本软件源代码以 MIT 许可证开放，欢迎在遵守协议的前提下使用、修改与分发。</p>
+      <div class="license-block">
+        <div class="license-block-head">
+          <b>MIT License</b>
+          <span>Copyright © 2026 王大玮</span>
+        </div>
+        <p class="license-text">Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:</p>
+        <p class="license-text">The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.</p>
+        <p class="license-text">THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.</p>
+      </div>
+      <div class="license-sub">第三方开源组件</div>
+      <div class="license-list">
+        <div class="license-row"><b>Electron</b><span>MIT License</span></div>
+        <div class="license-row"><b>SheetJS (xlsx)</b><span>Apache License 2.0</span></div>
+        <div class="license-row"><b>KaTeX</b><span>MIT License</span></div>
+      </div>
+      <p class="sheet-note">完整协议文本见开源仓库中的 LICENSE 文件</p>
     </div>
   </div>
 

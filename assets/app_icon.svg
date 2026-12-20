@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="60" y1="40" x2="460" y2="476" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#1A46F0"/>
+      <stop offset="0.52" stop-color="#0E86FF"/>
+      <stop offset="1" stop-color="#1FE3FF"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0" cy="0" r="1" gradientTransform="translate(196 150) rotate(56) scale(360)" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#8FF2FF" stop-opacity="0.42"/>
+      <stop offset="1" stop-color="#8FF2FF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="cstroke" x1="176" y1="132" x2="352" y2="388" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#D6ECFF"/>
+    </linearGradient>
+    <linearGradient id="orbit" x1="96" y1="372" x2="428" y2="150" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.30"/>
+      <stop offset="0.55" stop-color="#FFFFFF" stop-opacity="0.92"/>
+      <stop offset="1" stop-color="#C4F7FF" stop-opacity="0.55"/>
+    </linearGradient>
+    <filter id="blur" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="12"/>
+    </filter>
+  </defs>
+
+  <!-- 底板：科技蓝青渐变圆角方形 -->
+  <rect x="26" y="26" width="460" height="460" rx="118" fill="url(#bg)"/>
+  <rect x="26" y="26" width="460" height="460" rx="118" fill="url(#glow)"/>
+  <rect x="40" y="40" width="432" height="432" rx="104" fill="none" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="3.5"/>
+  <path d="M92 26h300c36 0 64 28 64 64v24C438 60 396 26 344 26H92z" fill="#FFFFFF" fill-opacity="0.10"/>
+
+  <!-- 轨道 -->
+  <g transform="rotate(-26 256 256)">
+    <ellipse cx="256" cy="256" rx="196" ry="72" fill="none" stroke="url(#orbit)" stroke-width="10"/>
+    <circle cx="452" cy="256" r="34" fill="#96F6FF" opacity="0.6" filter="url(#blur)"/>
+    <circle cx="452" cy="256" r="18" fill="#FFFFFF"/>
+    <circle cx="452" cy="256" r="8" fill="#BFF8FF"/>
+  </g>
+
+  <!-- 字母 C -->
+  <path d="M331 167A112 112 0 1 0 331 345" fill="none" stroke="url(#cstroke)" stroke-width="58" stroke-linecap="round"/>
+  <circle cx="256" cy="256" r="152" fill="none" stroke="#FFFFFF" stroke-opacity="0.10" stroke-width="2"/>
+</svg>

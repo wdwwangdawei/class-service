@@ -1,10 +1,14 @@
-const { app, BrowserWindow, ipcMain, dialog, Tray, Menu, nativeImage, screen } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, Tray, Menu, nativeImage, screen, safeStorage, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
 const https = require('https');
 const { exec } = require('child_process');
 const XLSX = require('xlsx');
+const { createAiService } = require('./ai-service');
+const { extractFile: extractAiAttachment } = require('./file-extract');
+const { createFirstAidService } = require('./firstaid');
+const { createFirstAidModeService } = require('./firstaid-mode');
 
 // ===== 单实例锁：重复启动只唤起已有主界面，不再新开进程 =====
 const isUninstallMode = process.argv.includes('--uninstall');
@@ -36,6 +40,23 @@ const DUTY_FILE = path.join(DATA_DIR, 'duty.json');
 const HOMEWORK_FILE = path.join(DATA_DIR, 'homework.json');
 const LICENSE_FILE = path.join(DATA_DIR, 'license.json');
 
+// ===== 急救箱：数据体检、修复与快照回滚 =====
+const firstAidService = createFirstAidService({
+  dataDir: DATA_DIR,
+  resourcesDir: path.join(path.dirname(process.execPath), 'resources'),
+  appVersion: app.getVersion()
+});
+
+// ===== 急救箱 · 软件自救：隔离工作区、构建与回滚 =====
+const firstAidModeService = createFirstAidModeService({
+  dataRoot: app.getPath('userData'),
+  resourcesDir: path.join(path.dirname(process.execPath), 'resources'),
+  exePath: process.execPath,
+  appVersion: app.getVersion(),
+  exitApp: () => app.exit(0),
+  shellOpen: dir => shell.openPath(dir)
+});
+
 // ===== 版本与激活 =====
 // 使用固定短激活码：应用内只保存激活码的 SHA-256 校验值，不保存明文码，也不需要私钥文件。
 const LICENSE_CODE_HASHES = {
@@ -49,19 +70,28 @@ const LICENSE_CODE_HASHES = {
   'ae67b889a23cb14dcee47b8c328b5774137cb65040a5d7298f88bbacfdcfb2bb': { edition: 'pro', duration: '6m' },
   '6ae577cd71a755f6b107f9ef27277f01bcc46125f56a109e5d7485fac3f04a44': { edition: 'pro', duration: '1y' },
   'e344579b11d164468ec12821661c89966bd17ea00e1c54c9bbc0db0762ee40ed': { edition: 'pro', duration: 'permanent' },
+  '83476831ee495c218203e46f9a83b9da89f23b6583d6c66bded14d8d68ef43f0': { edition: 'creator', duration: '14d' },
+  'f9a4bbdada3eb75568354f01364a720243e7282cb8655104830dc48285f8cda7': { edition: 'creator', duration: '1m' },
+  'be83e5045a81086d9325b35049f3d10a4e7f0a99a18400b43a85820423588c55': { edition: 'creator', duration: '6m' },
+  '3007975c71ced57f25ce8a92b7a3657e0d7cfcfbf38cbc0bffa3229074aa6482': { edition: 'creator', duration: '1y' },
+  '01f7369ecd185aa275d99b1f17a171df95a5569f432ae581f595c83f039ae1d7': { edition: 'creator', duration: 'permanent' },
+  'fb801eb1b884a34ac366f18a4659956ce483ca42c5a18599d72a50d33cbbe6b8': { edition: 'creator', duration: '1m' },
   '8cc8d0d95743fe8894b3c6bc307c731a990d9e95c06c2312dfab588f703aa63f': { edition: 'normal', duration: 'permanent' }
 };
 const BASE_FEATURES = ['manage', 'roster', 'seat', 'score', 'backup', 'settings'];
 const EDITION_META = {
   normal: { label: '普通版', level: 0, features: BASE_FEATURES.slice() },
   professional: { label: '专业版', level: 1, features: BASE_FEATURES.concat(['grade', 'homework']) },
-  pro: { label: '专业版 Pro', level: 2, features: BASE_FEATURES.concat(['grade', 'homework', 'island', 'converter']) }
+  pro: { label: '专业版 Pro', level: 2, features: BASE_FEATURES.concat(['grade', 'homework', 'island', 'converter', 'ai']) },
+  creator: { label: '创作者版', level: 3, features: BASE_FEATURES.concat(['grade', 'homework', 'island', 'converter', 'ai', 'agent']) }
 };
 const FEATURE_REQUIRED_EDITION = {
   grade: '专业版',
   homework: '专业版',
   island: '专业版 Pro',
-  converter: '专业版 Pro'
+  converter: '专业版 Pro',
+  ai: '专业版 Pro',
+  agent: '创作者版'
 };
 const LICENSE_DURATION_META = {
   '14d': { label: '14 天', days: 14 },
@@ -848,6 +878,97 @@ function quitAndInstallUpdate(downloadedAsarPath, autoLaunch) {
   }, 2000);
 }
 
+// ===== 强制更新策略：稍后更新 10 分钟后自动下载并安装 =====
+const FORCE_UPDATE_DELAY_MS = 10 * 60 * 1000;
+const FORCE_UPDATE_RETRY_MS = 5 * 60 * 1000;
+const UPDATE_RECHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
+let pendingUpdateInfo = null;
+let forcedUpdateTimer = null;
+let forcedUpdateDeadline = 0;
+let forcedUpdateRunning = false;
+
+function getUpdateStateSnapshot() {
+  return {
+    pending: !!pendingUpdateInfo,
+    deadline: forcedUpdateDeadline,
+    running: forcedUpdateRunning,
+    latestVersion: pendingUpdateInfo ? pendingUpdateInfo.latestVersion : ''
+  };
+}
+
+function scheduleForcedUpdate(info) {
+  const target = (info && info.hasUpdate) ? info : pendingUpdateInfo;
+  if (!target || !target.hasUpdate) return { success: false, error: '当前没有待安装的更新' };
+  if (!target.downloadUrl) return { success: false, error: '更新安装包暂未就绪' };
+  pendingUpdateInfo = target;
+  // 已进入稍后更新倒计时时不允许再次推迟，保持原定的自动安装时间
+  if (forcedUpdateDeadline && forcedUpdateDeadline > Date.now()) {
+    if (!forcedUpdateTimer) {
+      forcedUpdateTimer = setTimeout(() => { performForcedUpdate(); }, forcedUpdateDeadline - Date.now());
+    }
+    return { success: true, deadline: forcedUpdateDeadline, alreadyScheduled: true };
+  }
+  forcedUpdateDeadline = Date.now() + FORCE_UPDATE_DELAY_MS;
+  if (forcedUpdateTimer) clearTimeout(forcedUpdateTimer);
+  forcedUpdateTimer = setTimeout(() => { performForcedUpdate(); }, FORCE_UPDATE_DELAY_MS);
+  return { success: true, deadline: forcedUpdateDeadline };
+}
+
+function cancelForcedUpdate() {
+  if (forcedUpdateTimer) {
+    clearTimeout(forcedUpdateTimer);
+    forcedUpdateTimer = null;
+  }
+  forcedUpdateDeadline = 0;
+  return { success: true };
+}
+
+async function performForcedUpdate() {
+  if (forcedUpdateRunning) return;
+  if (!pendingUpdateInfo || !pendingUpdateInfo.hasUpdate || !pendingUpdateInfo.downloadUrl) return;
+  forcedUpdateRunning = true;
+  forcedUpdateTimer = null;
+  const info = pendingUpdateInfo;
+  sendMainWindowMessage('update-force-start', info);
+  try {
+    const tmpPath = path.join(app.getPath('temp'), 'update_app_' + Date.now() + '.tmp');
+    const asarPath = tmpPath.replace(/\.tmp$/, '.asar');
+    let maxPercent = -1;
+    await downloadWithRetry(info.downloadUrl, tmpPath, (progress) => {
+      const p = (typeof progress === 'number') ? { percent: progress } : progress;
+      if (!p || p.percent < maxPercent) return;
+      maxPercent = p.percent;
+      sendMainWindowMessage('update-download-progress', p);
+    });
+    fs.renameSync(tmpPath, asarPath);
+    quitAndInstallUpdate(asarPath, true);
+  } catch (e) {
+    // 强制更新失败不打扰用户继续推迟，5 分钟后自动重试
+    forcedUpdateRunning = false;
+    forcedUpdateDeadline = Date.now() + FORCE_UPDATE_RETRY_MS;
+    if (forcedUpdateTimer) clearTimeout(forcedUpdateTimer);
+    forcedUpdateTimer = setTimeout(() => { performForcedUpdate(); }, FORCE_UPDATE_RETRY_MS);
+    sendMainWindowMessage('update-force-failed', {
+      error: (e && e.message) ? e.message : '下载失败',
+      deadline: forcedUpdateDeadline
+    });
+  }
+}
+
+async function autoCheckForUpdate() {
+  if (forcedUpdateRunning) return;
+  try {
+    const result = await checkForUpdate();
+    if (result && result.hasUpdate) {
+      pendingUpdateInfo = result;
+      // 已进入「稍后更新」倒计时时不再弹出提示，避免覆盖倒计时
+      if (!forcedUpdateDeadline) sendMainWindowMessage('update-available', result);
+    }
+  } catch (e) {
+    // 静默失败，不打扰用户
+  }
+}
+
 function migrateTable(table) {
   if (!table.type) table.type = 'ranking';
   if (!table.group_ranks) {
@@ -1428,6 +1549,120 @@ ipcMain.handle('confirm-box', (event, options) => {
 
 // 版本更新日志（按版本号记录变更内容）
 const CHANGELOG = {
+      '4.2.0': { date: '2026-12-19', items: [
+        '全新「轨道 C」应用图标：蓝青渐变与轨道光点，窗口、任务栏、安装包与官网统一',
+        '全新启动动画：整屏渐变流动、光晕游走、网格漂移，配合光环旋转、光点环绕与进度条运动，展示时间延长并带淡出过渡',
+        '界面质感升级：浅色 Fluent 风格、科技蓝光效、卡片层次、按钮与过渡动效全面润色',
+        '安装程序与卸载程序界面重做：Fluent 风格、统一新图标，安装与卸载体验更精致',
+        '内置官网页面同步 4.2.0 版本信息与四版本功能说明',
+        '自动更新改为强制策略：可选择「现在更新」或「稍后更新」，稍后 10 分钟后自动下载并安装',
+        'AI 助手支持识别全部文件类型：文本与代码、Office、PDF 可直接编辑，二进制文件仅提供只读预览，不会被直接改写',
+        '新增急救箱：AI 在隔离工作区中修复软件自身，构建新版本并确认后重启生效，支持一键回滚；同时保留一键数据体检与快照恢复',
+        '关于页面新增「开源仓库」与「开源协议」入口，公开 MIT 许可证与第三方组件许可信息'
+      ] },
+      '4.1.8': { date: '2026-12-12', items: [
+        'AI 思考过程实时显示增强：思考阶段显示动态脉搏指示，正文开始后切换为「思考过程」',
+        '思考过程与正文同步刷新，长回答生成时也能看到思考内容持续更新',
+        'Agent 对话同步使用新的思考过程指示'
+      ] },
+      '4.1.7': { date: '2026-12-12', items: [
+        'AI 思考过程改为流式显示：消息发出后立即出现，边生成边更新',
+        '同时兼容模型原生 reasoning_content 与 <thinking> 两种思考格式',
+        'Agent 对话同样支持实时思考过程',
+        '新增创作者版专用激活码'
+      ] },
+      '4.1.6': { date: '2026-12-12', items: [
+        'AI 回复新增“思考过程”展示，可在设置中关闭',
+        '支持识别模型返回的原生 reasoning_content，也兼容 <thinking> 格式',
+        '思考过程会随对话保存，重新打开历史对话仍可查看'
+      ] },
+      '4.1.5': { date: '2026-12-07', items: [
+        '“关于软件”中的官方网站改为内置新版介绍页，更新后即可打开完整页面',
+        '内置页面随软件更新同步更新，不再依赖外部网页是否已发布',
+        '包含 4.1.4 的 AI 温度保护与 Agent 历史状态修复'
+      ] },
+      '4.1.4': { date: '2026-12-06', items: [
+        'AI 温度上限调整为 1.0，避免高温导致回答重复、语义崩坏或出现乱码',
+        'AI 设置中补充温度稳定性提示，默认值仍为 0.7',
+        '包含官方网站入口与 Agent 历史状态修复'
+      ] },
+      '4.1.3': { date: '2026-12-06', items: [
+        '关于软件新增官方网站入口，点击即可在浏览器中打开项目主页'
+      ] },
+      '4.1.2': { date: '2026-12-06', items: [
+        '修复 Agent 切换历史任务后，已经写入的修改仍显示“应用修改”按钮的问题',
+        '修复 Agent 已应用状态在任务切换或工具事件延迟时丢失的问题',
+        '修复放弃修改状态在任务切换后丢失的问题',
+        '修复自动写入时可能覆盖编辑器内未保存内容的问题'
+      ] },
+      '4.1.1': { date: '2026-12-06', items: [
+        '创作者 Agent 默认直接写入代码：自动写入模式下调用写入工具后立即保存文件，不再只生成建议',
+        'Agent 可以直接对话，无需先打开项目文件夹；需要读写代码时再选择文件夹',
+        '优化 Agent 提示词：需求明确时直接动手实现，支持连续修改多个文件',
+        '修复 Agent 工具事件可能被其他请求误应用的问题',
+        '修复手动确认模式下修改被界面自动应用的问题'
+      ] },
+      '4.1.0': { date: '2026-12-06', items: [
+        '重做创作者 Agent 工作台：左侧项目与任务栏、居中 Build With Agent 输入区、右侧快捷工具栏',
+        '新增 Agent 首页快捷提示词、自动/手动审批切换、模型选择与语音输入入口',
+        '新增任务视图、任务历史与我的产物，支持应用修改后快速打开文件',
+        '新增 IDE 工作区切换，保留文件树、代码查看、编辑保存与差异应用',
+        'Agent 窗口切换深色主题，标题栏、侧栏与输入区更接近专业 Agent 工作台'
+      ] },
+      '4.0.0': { date: '2026-12-06', items: [
+        '新增创作者版授权等级与专属激活码，包含专业版 Pro 的全部功能',
+        'AI 助手新增“创作者 Agent”：可打开本地项目、浏览文件树、阅读与搜索代码、生成修改建议并预览差异',
+        'Agent 采用三栏工作区布局：资源管理器、代码编辑器、对话与任务区，支持手动编辑与保存',
+        '修改建议不会自动写入磁盘，需在差异卡片中点击“应用修改”确认后才会保存',
+        'AI 助手入口在所有版本中显示；专业版 Pro 可使用对话，创作者版额外解锁 Agent',
+        '修复未激活版本看不到 AI 助手入口、无法了解升级方式的问题'
+      ] },
+      '3.9.14': { date: '2026-12-06', items: [
+        'AI 设置新增“供应商管理”子页面，支持添加、编辑、测试和删除多个 OpenAI 兼容供应商',
+        '供应商可一键切换为当前使用模型，每个供应商的 API Key 单独加密保存在本机',
+        '切换供应商后自动更新接口地址和模型；未保存 Key 时会提示沿用当前 Key'
+      ] },
+      '3.9.13': { date: '2026-12-06', items: [
+        'AI 助手新增独立设置页，集中管理模型与密钥、生成参数、对话体验、数据与隐私、角色提示词',
+        '新增服务商预设、温度/Top P/最大输出/上下文长度、字号、时间戳、回车发送等选项',
+        '设置页支持测试连接、恢复默认设置和清空全部对话，API Key 仅保存在本机'
+      ] },
+      '3.9.12': { date: '2026-12-06', items: [
+        '修复 AI 解题时公式显示为 LaTeX 英文命令（如 frac、text、times）的问题',
+        'AI 窗口新增本地数学公式渲染，支持 $...$ 行内公式和 $$...$$ 独立公式，离线可用',
+        '优化 AI 提示词：公式优先使用数学符号，避免用英文单词代替变量名'
+      ] },
+      '3.9.11': { date: '2026-12-06', items: [
+        'AI 助手新增 48 项工具：座位表布局预览与校验、按姓名移动/交换/清空/填充、随机/按成绩/按姓名/固定座位重排、排座规则保存与预览、座位表导出',
+        '新增表格结构读取、分页读行、结构校验、表格复制，以及 xlsx/csv/json/html/md 通用导出',
+        '新增批量操作：批量加减分、修改单元格、移动座位、导入名单、登记作业、删除表格、批量导出表格',
+        '新增 AI 操作撤销/重做（最近 10 步）、操作历史和班级数据健康检查',
+        '新增界面状态读取、软件窗口截图、页面元素高亮、学生搜索与综合画像、班级统计报告、作业缺交提醒、值日轮换和段位趋势预测',
+        '新增表格模板保存/套用，以及长期记忆开关、查看和清空；长期记忆仅保存在本机',
+        '导出文件必须由用户在系统对话框中选择位置；截图仅截取软件窗口',
+        '修复座位重排后可能出现重复占位、批量移动起止位置不准确、撤销后无法正确重做等问题'
+      ] },
+      '3.9.10': { date: '2026-12-06', items: [
+        'AI 助手可直接操作软件全部模块：打开和编辑表格、量化加减分、生成座位表、安排值日、登记作业、录入段位考试、修改课程表与设置、恢复备份、转换文件等，写操作逐次确认',
+        '停止生成时自动取消尚未确认的 AI 修改，AI 修改数据后主界面自动刷新',
+        '完整备份与单文件备份新增班级段位数据，恢复时同步还原段位与考试记录',
+        '修复段位考试数据异常时可能导致段位计算失败的问题',
+        '修复自动备份恢复文件名校验、网络中断处理等若干稳定性问题'
+      ] },
+      '3.9.9': { date: '2026-12-06', items: [
+        'AI 助手改为独立窗口，打开时自动最大化，全新界面与更丰富的交互动画',
+        'AI 助手支持发送图片、PDF、Word、PPT、Excel、CSV 和文本文件，可拖拽或粘贴添加',
+        '图片消息支持缩略图与全屏预览，文档自动提取文字供 AI 分析',
+        'AI 助手可直接操作软件全部模块：打开表格、修改量化单元格、生成座位表、安排值日、录入段位考试、修改课程表与设置、恢复备份、转换文件等，写操作仍需逐次确认',
+        '优化 AI 消息气泡与附件卡片布局'
+      ] },
+      '3.9.8': { date: '2026-12-06', items: [
+        '新增专业版 Pro「AI 助手」：支持自由聊天，也可查询和修改班级数据',
+        'AI 可读取量化表、成绩、段位、作业和学生名单，并支持加减分、改成绩、登记作业、新增学生和新建量化表',
+        '所有数据修改都会逐次弹窗确认，取消后不改动任何数据',
+        'AI 设置支持 DeepSeek 及兼容 OpenAI 的接口，API Key 仅在本机加密保存',
+        '支持让 AI 直接打开软件内指定页面，对话历史保存在本机'
+      ] },
       '3.9.6': { date: '2026-12-06', items: [
         '新增普通版、专业版、专业版 Pro 三级版本与激活体系',
         '支持 14 天、1 个月、6 个月、1 年、永久五种激活时长',
@@ -1977,8 +2212,8 @@ function clampInt(value, min, max, fallback) {
   return Math.max(min, Math.min(max, n));
 }
 
-// 更新通用设置（音效/语言/字体/背景音乐）
-ipcMain.handle('update-settings-config', (event, params) => {
+// 更新通用设置（音效/语言/字体/背景音乐、灵动岛等），供 IPC 与 AI 共用
+function applySettingsConfig(params = {}) {
   const config = loadConfig();
   if (params.agreedToLicense !== undefined) config.agreedToLicense = params.agreedToLicense === true;
   if (params.soundEnabled !== undefined) config.soundEnabled = params.soundEnabled;
@@ -2036,7 +2271,9 @@ ipcMain.handle('update-settings-config', (event, params) => {
   }
   notifyIslandConfigChanged();
   return { success: true };
-});
+}
+
+ipcMain.handle('update-settings-config', (event, params) => applySettingsConfig(params));
 
 ipcMain.handle('get-app-version', () => {
   const currentVersion = app.getVersion();
@@ -2053,6 +2290,29 @@ ipcMain.handle('get-app-version', () => {
     changes = CHANGELOG[currentVersion].items || [];
   }
   return { version: currentVersion, isUpdate, changes };
+});
+
+ipcMain.handle('open-external', (event, url) => {
+  const target = String(url || '').trim();
+  if (!/^https?:\/\//i.test(target)) return { success: false };
+  try {
+    shell.openExternal(target);
+    return { success: true };
+  } catch (e) {
+    return { success: false };
+  }
+});
+
+ipcMain.handle('open-official-site', async () => {
+  try {
+    const source = path.join(__dirname, 'src', 'official-site.html');
+    const target = path.join(app.getPath('userData'), 'official-site.html');
+    fs.writeFileSync(target, fs.readFileSync(source));
+    const error = await shell.openPath(target);
+    return { success: !error, error: error || '' };
+  } catch (e) {
+    return { success: false, error: e.message };
+  }
 });
 
 // ===== 自动更新 IPC =====
@@ -2082,6 +2342,140 @@ ipcMain.handle('install-update', (event, tmpPath, options) => {
   const autoLaunch = !options || options.autoLaunch !== false;
   quitAndInstallUpdate(tmpPath, autoLaunch);
   return { success: true };
+});
+
+ipcMain.handle('postpone-update', (event, info) => {
+  return scheduleForcedUpdate(info);
+});
+
+ipcMain.handle('cancel-forced-update', () => {
+  return cancelForcedUpdate();
+});
+
+ipcMain.handle('get-update-state', () => {
+  return getUpdateStateSnapshot();
+});
+
+// ===== 急救箱 IPC =====
+ipcMain.handle('firstaid-diagnose', () => {
+  try {
+    return firstAidService.diagnose();
+  } catch (e) {
+    return { success: false, error: e && e.message ? e.message : '体检失败' };
+  }
+});
+
+ipcMain.handle('firstaid-repair', () => {
+  try {
+    return firstAidService.repair();
+  } catch (e) {
+    return { success: false, error: e && e.message ? e.message : '修复失败' };
+  }
+});
+
+ipcMain.handle('firstaid-snapshots', () => {
+  try {
+    return firstAidService.listSnapshots();
+  } catch (e) {
+    return { success: false, error: e && e.message ? e.message : '读取快照失败', snapshots: [] };
+  }
+});
+
+ipcMain.handle('firstaid-rollback', (event, name) => {
+  try {
+    return firstAidService.rollback(name);
+  } catch (e) {
+    return { success: false, error: e && e.message ? e.message : '回滚失败' };
+  }
+});
+
+ipcMain.handle('firstaid-open-folder', async () => {
+  try {
+    const dir = path.join(DATA_DIR, 'backups', 'firstaid');
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    const error = await shell.openPath(dir);
+    return { success: !error, error: error || '' };
+  } catch (e) {
+    return { success: false, error: e && e.message ? e.message : '打开目录失败' };
+  }
+});
+
+// ===== 急救箱 · 软件自救 IPC（仅专业版 Pro / 创作者版可用）=====
+function firstAidModeAccessError() {
+  if (!hasFeature('ai')) {
+    return { success: false, error: '急救箱需要专业版 Pro 或更高版本', licenseRequired: true };
+  }
+  return null;
+}
+
+ipcMain.handle('firstaid-mode-status', () => {
+  const denied = firstAidModeAccessError();
+  if (denied) return denied;
+  try {
+    return firstAidModeService.status();
+  } catch (e) {
+    return { success: false, error: e && e.message ? e.message : '读取急救箱状态失败' };
+  }
+});
+
+ipcMain.handle('firstaid-mode-build', () => {
+  const denied = firstAidModeAccessError();
+  if (denied) return denied;
+  try {
+    return firstAidModeService.build();
+  } catch (e) {
+    return { success: false, error: e && e.message ? e.message : '构建失败' };
+  }
+});
+
+ipcMain.handle('firstaid-mode-apply', () => {
+  const denied = firstAidModeAccessError();
+  if (denied) return denied;
+  try {
+    return firstAidModeService.applyBuild();
+  } catch (e) {
+    return { success: false, error: e && e.message ? e.message : '应用失败' };
+  }
+});
+
+ipcMain.handle('firstaid-mode-backups', () => {
+  const denied = firstAidModeAccessError();
+  if (denied) return denied;
+  try {
+    return { success: true, backups: firstAidModeService.listBackups() };
+  } catch (e) {
+    return { success: false, error: e && e.message ? e.message : '读取备份失败', backups: [] };
+  }
+});
+
+ipcMain.handle('firstaid-mode-rollback', (event, name) => {
+  const denied = firstAidModeAccessError();
+  if (denied) return denied;
+  try {
+    return firstAidModeService.rollback(name);
+  } catch (e) {
+    return { success: false, error: e && e.message ? e.message : '回滚失败' };
+  }
+});
+
+ipcMain.handle('firstaid-mode-open', () => {
+  const denied = firstAidModeAccessError();
+  if (denied) return denied;
+  try {
+    return firstAidModeService.openWorkspace();
+  } catch (e) {
+    return { success: false, error: e && e.message ? e.message : '打开工作区失败' };
+  }
+});
+
+ipcMain.handle('firstaid-mode-reset', () => {
+  const denied = firstAidModeAccessError();
+  if (denied) return denied;
+  try {
+    return firstAidModeService.resetWorkspace();
+  } catch (e) {
+    return { success: false, error: e && e.message ? e.message : '重置工作区失败' };
+  }
 });
 
 ipcMain.handle('print-table', (event, table) => {
@@ -2264,7 +2658,8 @@ ipcMain.handle('backup-export', async () => {
       tables: loadTables(),
       roster: loadRoster(),
       duty: loadDuty(),
-      homework: loadHomework()
+      homework: loadHomework(),
+      rank: loadRank()
     };
     fs.writeFileSync(result.filePath, JSON.stringify(backup, null, 2), 'utf-8');
     return { success: true, path: result.filePath };
@@ -2333,6 +2728,16 @@ ipcMain.handle('backup-import', async () => {
           restoredModules.push('作业登记');
         }
       }
+      if (data.rank && Array.isArray(data.rank.students) && Array.isArray(data.rank.exams) &&
+        data.rank.students.length && data.rank.students.every(s => s && typeof s === 'object') &&
+        data.rank.exams.every(e => e && typeof e === 'object')) {
+        const curRank = loadRank();
+        if (!curRank.students.length && !curRank.exams.length) {
+          recalcAllStars(data.rank);
+          saveRank(data.rank);
+          restoredModules.push('班级段位');
+        }
+      }
     } catch (e) {
       // 新模块恢复失败不影响表格恢复
     }
@@ -2366,6 +2771,7 @@ function buildFullBackup() {
     roster: loadRoster(),
     duty: loadDuty(),
     homework: loadHomework(),
+    rank: loadRank(),
     config: sanitizeConfigForBackup(loadConfig())
   };
 }
@@ -2399,6 +2805,16 @@ function validateBackupData(data) {
       return { ok: false, error: '备份文件中的作业登记数据已损坏' };
     }
   }
+  if (data.rank !== undefined && data.rank !== null) {
+    if (typeof data.rank !== 'object' || (data.rank.students !== undefined && !Array.isArray(data.rank.students)) ||
+      (data.rank.exams !== undefined && !Array.isArray(data.rank.exams))) {
+      return { ok: false, error: '备份文件中的段位数据已损坏' };
+    }
+    if ((data.rank.students || []).some(s => !s || typeof s !== 'object') ||
+      (data.rank.exams || []).some(e => !e || typeof e !== 'object')) {
+      return { ok: false, error: '备份文件中的段位数据已损坏' };
+    }
+  }
   if (data.config !== undefined && data.config !== null && typeof data.config !== 'object') {
     return { ok: false, error: '备份文件中的设置数据已损坏' };
   }
@@ -2430,6 +2846,8 @@ function summarizeBackup(data) {
     rosterCount: data.roster && Array.isArray(data.roster.students) ? data.roster.students.length : 0,
     dutyDays,
     homeworkCount: data.homework && Array.isArray(data.homework.records) ? data.homework.records.length : 0,
+    rankStudentCount: data.rank && Array.isArray(data.rank.students) ? data.rank.students.length : 0,
+    rankExamCount: data.rank && Array.isArray(data.rank.exams) ? data.rank.exams.length : 0,
     hasConfig: !!(data.config && typeof data.config === 'object')
   };
 }
@@ -2510,6 +2928,7 @@ ipcMain.handle('backup-import-full', async (event, payload = {}) => {
     let rosterAdded = 0;
     let dutyFilled = 0;
     let homeworkAdded = 0;
+    let rankRestored = 0;
 
     if (mode === 'overwrite') {
       // 覆盖：用备份完全替换当前数据（表格 id 去重，避免内部冲突）
@@ -2535,6 +2954,11 @@ ipcMain.handle('backup-import-full', async (event, payload = {}) => {
       if (data.roster && Array.isArray(data.roster.students)) saveRoster(data.roster);
       if (data.duty && data.duty.days && typeof data.duty.days === 'object') saveDuty(data.duty);
       if (data.homework && Array.isArray(data.homework.records)) saveHomework(data.homework);
+      if (data.rank && Array.isArray(data.rank.students) && Array.isArray(data.rank.exams)) {
+        recalcAllStars(data.rank);
+        saveRank(data.rank);
+        rankRestored = data.rank.students.length;
+      }
       if (data.config && typeof data.config === 'object') {
         const cur = loadConfig();
         BACKUP_CONFIG_KEYS.forEach(k => {
@@ -2622,6 +3046,16 @@ ipcMain.handle('backup-import-full', async (event, payload = {}) => {
         });
         if (homeworkAdded) saveHomework(cur);
       }
+
+      // 段位：仅当当前没有段位数据时整份恢复，避免学生 ID 冲突导致成绩错位
+      if (data.rank && Array.isArray(data.rank.students) && Array.isArray(data.rank.exams)) {
+        const curRank = loadRank();
+        if (!curRank.students.length && !curRank.exams.length && data.rank.students.length) {
+          recalcAllStars(data.rank);
+          saveRank(data.rank);
+          rankRestored = data.rank.students.length;
+        }
+      }
     }
 
     return {
@@ -2631,6 +3065,7 @@ ipcMain.handle('backup-import-full', async (event, payload = {}) => {
       rosterAdded,
       dutyFilled,
       homeworkAdded,
+      rankRestored,
       total: loadTables().length,
       preBackupPath
     };
@@ -2640,7 +3075,7 @@ ipcMain.handle('backup-import-full', async (event, payload = {}) => {
 });
 
 // ===== 自动备份列表与恢复 =====
-ipcMain.handle('list-auto-backups', () => {
+function listAutoBackupFiles() {
   const backupDir = path.join(DATA_DIR, 'backups');
   if (!fs.existsSync(backupDir)) return [];
   try {
@@ -2660,12 +3095,16 @@ ipcMain.handle('list-auto-backups', () => {
   } catch (e) {
     return [];
   }
-});
+}
 
-ipcMain.handle('restore-auto-backup', (event, fileName) => {
+function restoreAutoBackupByFile(fileName) {
   try {
     const backupDir = path.join(DATA_DIR, 'backups');
-    const src = path.join(backupDir, fileName);
+    const fileNameSafe = String(fileName || '');
+    if (!/^tables_[\w.-]+\.json$/i.test(fileNameSafe) || path.basename(fileNameSafe) !== fileNameSafe) {
+      return { success: false, error: '备份文件名无效' };
+    }
+    const src = path.join(backupDir, fileNameSafe);
     if (!fs.existsSync(src)) return { success: false, error: '备份文件不存在' };
     // 恢复前先把当前数据再存一份到恢复前备份目录
     const preRestoreDir = path.join(DATA_DIR, 'backups', '_prerestore');
@@ -2679,7 +3118,11 @@ ipcMain.handle('restore-auto-backup', (event, fileName) => {
   } catch (e) {
     return { success: false, error: e.message };
   }
-});
+}
+
+ipcMain.handle('list-auto-backups', () => listAutoBackupFiles());
+
+ipcMain.handle('restore-auto-backup', (event, fileName) => restoreAutoBackupByFile(fileName));
 
 // ===== GitHub 数据云同步（密码加密） =====
 const SYNC_REPO = 'wdwwangdawei/class-service';
@@ -3658,16 +4101,21 @@ function calcRankInfo(totalStars) {
 function recalcAllStars(rank) {
   // 按日期排序考试（同一天按录入顺序）
   const exams = rank.exams.map((e, i) => ({ e, i })).sort((a, b) => {
-    const da = new Date(a.e.date).getTime();
-    const db = new Date(b.e.date).getTime();
-    if (da !== db) return da - db;
+    const da = new Date((a.e && a.e.date) || 0).getTime();
+    const db = new Date((b.e && b.e.date) || 0).getTime();
+    if (da !== db) {
+      if (isNaN(da)) return 1;
+      if (isNaN(db)) return -1;
+      return da - db;
+    }
     return a.i - b.i;
-  }).map(x => x.e);
+  }).map(x => x.e).filter(e => e && typeof e === 'object');
   rank.students.forEach(stu => {
     let total = 0;
     let prevScore = null;
     let prevMode = null;
     for (const exam of exams) {
+      if (!exam || !exam.scores || typeof exam.scores !== 'object') continue;
       const score = exam.scores[stu.id];
       if (score === undefined || score === null || score === '') continue;
       const s = parseFloat(score);
@@ -3789,6 +4237,14 @@ let mainWindowReady = false;
 let pendingMainMessages = [];
 app.isQuitting = false;
 
+function revealMainWindow() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  // 启动后自动最大化（全屏显示）
+  mainWindow.maximize();
+  mainWindow.show();
+  mainWindow.focus();
+}
+
 function createWindow() {
   mainWindowReady = false;
   pendingMainMessages = [];
@@ -3809,9 +4265,7 @@ function createWindow() {
     mainWindow.loadFile(path.join(__dirname, 'src', 'index.html'));
 
   mainWindow.once('ready-to-show', () => {
-    // 启动后自动最大化（全屏显示）
-    mainWindow.maximize();
-    mainWindow.show();
+    revealMainWindow();
   });
 
   // 自启动模式首次打开主界面时，等页面加载完成再投递跳转消息，避免消息丢失
@@ -3822,6 +4276,10 @@ function createWindow() {
     queue.forEach(([channel, payload]) => {
       if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, payload);
     });
+    // 主界面重新创建时补发未处理的更新提示（已进入稍后更新倒计时则不补发）
+    if (pendingUpdateInfo && pendingUpdateInfo.hasUpdate && !forcedUpdateDeadline && mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('update-available', pendingUpdateInfo);
+    }
   });
 
   mainWindow.on('closed', () => {
@@ -3844,6 +4302,50 @@ function createWindow() {
     mainWindow.hide();
     refreshIslandVisibility(true);
   });
+}
+
+// ===================== 独立 AI 助手窗口 =====================
+let aiWindow = null;
+
+function createAiWindow() {
+  if (aiWindow && !aiWindow.isDestroyed()) {
+    if (aiWindow.isMinimized()) aiWindow.restore();
+    if (!aiWindow.isMaximized()) aiWindow.maximize();
+    aiWindow.show();
+    aiWindow.focus();
+    return aiWindow;
+  }
+  aiWindow = new BrowserWindow({
+    width: 1120,
+    height: 780,
+    minWidth: 860,
+    minHeight: 620,
+    show: false,
+    backgroundColor: '#f6f7fb',
+    icon: path.join(__dirname, 'app_icon.ico'),
+    titleBarStyle: 'hidden',
+    titleBarOverlay: {
+      color: '#f6f7fb',
+      symbolColor: '#3c4351',
+      height: 46
+    },
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  });
+  aiWindow.loadFile(path.join(__dirname, 'src', 'ai-window.html'));
+  aiWindow.once('ready-to-show', () => {
+    if (aiWindow && !aiWindow.isDestroyed()) {
+      aiWindow.maximize();
+      aiWindow.show();
+    }
+  });
+  aiWindow.on('closed', () => {
+    aiWindow = null;
+  });
+  return aiWindow;
 }
 
 // ===================== 桌面灵动岛 =====================
@@ -4053,12 +4555,17 @@ function showMainWindow() {
     createWindow();
     return;
   }
+  const wasVisible = mainWindow.isVisible();
   if (mainWindow.isMinimized()) mainWindow.restore();
   mainWindow.show();
   // 隐藏期间被系统最小化时，show() 可能停留在屏幕外的图标状态，强制还原为主界面最大化显示
   const bounds = mainWindow.getBounds();
   if (bounds.width < 200 || bounds.height < 100) mainWindow.maximize();
   mainWindow.focus();
+  // 从托盘/灵动岛重新打开主界面时补发未处理的更新提示
+  if (!wasVisible && mainWindowReady && pendingUpdateInfo && pendingUpdateInfo.hasUpdate && !forcedUpdateDeadline) {
+    mainWindow.webContents.send('update-available', pendingUpdateInfo);
+  }
 }
 
 function sendMainWindowMessage(channel, payload) {
@@ -4069,6 +4576,468 @@ function sendMainWindowMessage(channel, payload) {
   }
   mainWindow.webContents.send(channel, payload);
 }
+
+// ===== AI 导出、文件写入与界面桥 =====
+// 导出路径必须由用户在系统对话框中选择，AI 只能拿到一次性令牌，不能自行指定任意路径。
+const AI_EXPORT_TOKEN_TTL = 10 * 60 * 1000;
+const aiExportTokens = new Map();
+
+function cleanupAiExportTokens() {
+  const now = Date.now();
+  for (const [token, rec] of aiExportTokens) {
+    if (!rec || rec.expiresAt <= now || rec.used) aiExportTokens.delete(token);
+  }
+}
+
+function sanitizeAiFilename(name, fallback) {
+  const base = path.basename(String(name || '').trim()).replace(/[\\/:*?"<>|]/g, '_').trim();
+  if (!base || base === '.' || base === '..') return fallback || 'export.txt';
+  return base.slice(0, 120);
+}
+
+async function requestExportTargetForAi(options) {
+  const opt = options || {};
+  const kind = opt.kind === 'open-file' ? 'open-file' : (opt.kind === 'folder' ? 'folder' : 'file');
+  cleanupAiExportTokens();
+  const parent = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
+  if (kind === 'open-file' || kind === 'folder') {
+    const dialogOpts = {
+      title: String(opt.title || (kind === 'folder' ? '选择导出文件夹' : '选择要读取的文件')),
+      properties: kind === 'folder' ? ['openDirectory', 'createDirectory'] : ['openFile']
+    };
+    if (Array.isArray(opt.filters) && opt.filters.length) dialogOpts.filters = opt.filters;
+    const res = parent ? await dialog.showOpenDialog(parent, dialogOpts) : await dialog.showOpenDialog(dialogOpts);
+    if (!res || res.canceled || !res.filePaths || !res.filePaths[0]) {
+      return { success: false, cancelled: true };
+    }
+    const selected = res.filePaths[0];
+    const token = crypto.randomUUID();
+    aiExportTokens.set(token, { kind, path: selected, expiresAt: Date.now() + AI_EXPORT_TOKEN_TTL, used: false });
+    return { success: true, kind, token, path: selected, name: path.basename(selected), isDirectory: kind === 'folder' };
+  }
+  const dialogOpts = {
+    title: String(opt.title || '选择导出位置'),
+    filters: Array.isArray(opt.filters) && opt.filters.length ? opt.filters : [{ name: '所有文件', extensions: ['*'] }]
+  };
+  if (opt.defaultName) {
+    dialogOpts.defaultPath = path.join(app.getPath('documents'), sanitizeAiFilename(opt.defaultName, 'export.txt'));
+  }
+  const res = parent ? await dialog.showSaveDialog(parent, dialogOpts) : await dialog.showSaveDialog(dialogOpts);
+  if (!res || res.canceled || !res.filePath) return { success: false, cancelled: true };
+  const token = crypto.randomUUID();
+  aiExportTokens.set(token, { kind: 'file', path: res.filePath, expiresAt: Date.now() + AI_EXPORT_TOKEN_TTL, used: false });
+  return { success: true, kind: 'file', token, path: res.filePath, name: path.basename(res.filePath) };
+}
+
+function resolveAiExportTarget(token, filename) {
+  cleanupAiExportTokens();
+  const rec = aiExportTokens.get(String(token || ''));
+  if (!rec || (rec.kind === 'file' && rec.used) || rec.expiresAt <= Date.now()) {
+    throw new Error('导出授权已失效，请重新调用 export_path_request 让用户选择保存位置');
+  }
+  let filePath = rec.path;
+  if (rec.kind === 'folder') {
+    const safe = sanitizeAiFilename(filename || 'export.txt');
+    filePath = path.join(rec.path, safe);
+    const root = path.resolve(rec.path) + path.sep;
+    if (!path.resolve(filePath).startsWith(root)) throw new Error('导出文件名无效');
+  }
+  return { rec, filePath };
+}
+
+function writeExportFileForAi(args) {
+  args = args || {};
+  const content = args.content === undefined || args.content === null ? '' : String(args.content);
+  const bytes = Buffer.byteLength(content, 'utf8');
+  if (bytes > 20 * 1024 * 1024) throw new Error('单个导出文件不能超过 20 MB');
+  const resolved = resolveAiExportTarget(args.token, args.filename);
+  fs.mkdirSync(path.dirname(resolved.filePath), { recursive: true });
+  fs.writeFileSync(resolved.filePath, content, 'utf8');
+  if (resolved.rec.kind === 'file') resolved.rec.used = true;
+  return {
+    success: true,
+    path: resolved.filePath,
+    name: path.basename(resolved.filePath),
+    size: bytes
+  };
+}
+
+async function readTextFileForAi(options) {
+  const opt = options || {};
+  const target = await requestExportTargetForAi({
+    kind: 'open-file',
+    title: opt.title || '选择要读取的文件',
+    filters: opt.filters || [
+      { name: '文本文件', extensions: ['txt', 'md', 'csv', 'json', 'log', 'html', 'xml', 'yml', 'yaml'] },
+      { name: '所有文件', extensions: ['*'] }
+    ]
+  });
+  if (!target.success) return target;
+  const stat = fs.statSync(target.path);
+  if (stat.size > 5 * 1024 * 1024) throw new Error('文件超过 5 MB，暂不支持直接读取');
+  const content = fs.readFileSync(target.path, 'utf8');
+  return {
+    success: true,
+    path: target.path,
+    name: target.name,
+    size: stat.size,
+    content: content.length > 200000 ? content.slice(0, 200000) : content,
+    truncated: content.length > 200000
+  };
+}
+
+function tableToAoaForAi(table) {
+  const type = table.type || 'ranking';
+  if (type === 'score') {
+    const subjects = Array.isArray(table.subjects) ? table.subjects : [];
+    const header = ['姓名'].concat(subjects).concat(['总分', '平均分']);
+    const rows = (table.score_rows || []).map(r => {
+      const scores = Array.isArray(r.scores) ? r.scores : [];
+      let total = 0;
+      let count = 0;
+      const vals = subjects.map((s, i) => {
+        const v = scores[i];
+        if (v === undefined || v === null || String(v).trim() === '') return '';
+        const n = Number(v);
+        if (Number.isFinite(n)) { total += n; count++; return n; }
+        return v;
+      });
+      return [r.name || ''].concat(vals).concat([
+        Math.round(total * 100) / 100,
+        count ? Math.round(total / count * 100) / 100 : ''
+      ]);
+    });
+    return { sheetName: '成绩表', aoa: [header].concat(rows) };
+  }
+  if (type === 'seat') {
+    const layout = table.seat_layout || {};
+    const cellMap = {};
+    (table.rows || []).forEach(r => {
+      if (r.seat_row !== undefined && r.seat_col !== undefined) cellMap[r.seat_row + '_' + r.seat_col] = r.name || '';
+    });
+    const aisle = new Set((layout.aisle || []).map(Number));
+    const totalCols = Number(layout.totalCols) || 0;
+    const rowsCount = Number(layout.rows) || 0;
+    const aoa = [];
+    for (let r = 0; r < rowsCount; r++) {
+      const line = ['第' + (r + 1) + '排'];
+      for (let c = 0; c < totalCols; c++) {
+        line.push(aisle.has(c) ? '走道' : (cellMap[r + '_' + c] || ''));
+      }
+      aoa.push(line);
+    }
+    return { sheetName: '座位表', aoa };
+  }
+  const labels = WEEK_LABELS || [];
+  const header = ['小组', '姓名', '个人排名', '总分'].concat(labels);
+  const rows = (table.rows || []).map(r => {
+    const cells = Array.isArray(r.cells) ? r.cells : [];
+    return [r.group === undefined ? '' : r.group, r.name || '', r.personal_rank || '', r.total_score || 0]
+      .concat(labels.map((_, i) => cells[i] === undefined || cells[i] === null ? '' : cells[i]));
+  });
+  return { sheetName: '量化表', aoa: [header].concat(rows) };
+}
+
+function escapeHtmlForAi(text) {
+  return String(text === undefined || text === null ? '' : text)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function exportTableFileForAi(args) {
+  args = args || {};
+  const tables = loadTables() || [];
+  let table = null;
+  const id = String(args.tableId || '').trim();
+  if (id) {
+    table = tables.find(t => String(t.id) === id) || null;
+  } else {
+    const wanted = String(args.tableName || '').trim();
+    if (!wanted) throw new Error('请提供 tableName 或 tableId');
+    const exact = tables.filter(t => String(t.name || '').trim() === wanted);
+    const matched = exact.length ? exact : tables.filter(t => String(t.name || '').includes(wanted));
+    if (matched.length === 1) table = matched[0];
+    else if (matched.length > 1) throw new Error('有多张匹配的表格，请更精确：' + matched.map(t => t.name).join('、'));
+  }
+  if (!table) throw new Error('找不到要导出的表格');
+  const format = String(args.format || 'xlsx').toLowerCase();
+  if (['xlsx', 'csv', 'json', 'html', 'md'].indexOf(format) === -1) {
+    throw new Error('format 仅支持 xlsx、csv、json、html、md');
+  }
+  const ext = format === 'md' ? 'md' : format;
+  const defaultName = sanitizeAiFilename((table.name || '表格') + '.' + ext, '表格.' + ext);
+  const resolved = resolveAiExportTarget(args.token, defaultName);
+  const filePath = resolved.filePath;
+  const data = tableToAoaForAi(table);
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  if (format === 'xlsx') {
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.aoa_to_sheet(data.aoa);
+    XLSX.utils.book_append_sheet(wb, ws, data.sheetName.slice(0, 31) || '表格');
+    XLSX.writeFile(wb, filePath);
+  } else if (format === 'csv') {
+    const ws = XLSX.utils.aoa_to_sheet(data.aoa);
+    const csv = XLSX.utils.sheet_to_csv(ws);
+    fs.writeFileSync(filePath, '\uFEFF' + csv, 'utf8');
+  } else if (format === 'json') {
+    fs.writeFileSync(filePath, JSON.stringify(table, null, 2), 'utf8');
+  } else if (format === 'html') {
+    const head = data.aoa[0] || [];
+    const body = data.aoa.slice(1);
+    const html = '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><title>' +
+      escapeHtmlForAi(table.name || '表格') + '</title><style>body{font-family:"Microsoft YaHei",sans-serif;padding:24px;background:#f5f7fa;color:#222}table{border-collapse:collapse;width:100%;background:#fff}th,td{border:1px solid #d0d7de;padding:8px 10px;text-align:center;font-size:14px}th{background:#eef4fb;font-weight:600}tr:nth-child(even) td{background:#fafbfc}</style></head><body><h2>' +
+      escapeHtmlForAi(table.name || '表格') + '</h2><table><thead><tr>' +
+      head.map(v => '<th>' + escapeHtmlForAi(v) + '</th>').join('') + '</tr></thead><tbody>' +
+      body.map(row => '<tr>' + row.map(v => '<td>' + escapeHtmlForAi(v) + '</td>').join('') + '</tr>').join('') +
+      '</tbody></table></body></html>';
+    fs.writeFileSync(filePath, html, 'utf8');
+  } else {
+    const lines = data.aoa.map(row => '| ' + row.map(v => String(v === undefined || v === null ? '' : v).replace(/\|/g, '\\|').replace(/\r?\n/g, ' ')).join(' | ') + ' |');
+    if (lines.length > 1) {
+      const sep = '| ' + (data.aoa[0] || []).map(() => '---').join(' | ') + ' |';
+      lines.splice(1, 0, sep);
+    }
+    fs.writeFileSync(filePath, lines.join('\n'), 'utf8');
+  }
+  if (resolved.rec.kind === 'file') resolved.rec.used = true;
+  const stat = fs.statSync(filePath);
+  return {
+    success: true,
+    path: filePath,
+    name: path.basename(filePath),
+    format,
+    size: stat.size,
+    table: table.name
+  };
+}
+
+async function captureAppScreenshotForAi(args) {
+  args = args || {};
+  const targetName = args.target === 'ai' ? 'ai' : 'main';
+  const target = targetName === 'ai' ? aiWindow : mainWindow;
+  if (targetName === 'main') showMainWindow();
+  const win = targetName === 'ai' ? aiWindow : mainWindow;
+  if (!win || win.isDestroyed()) throw new Error('目标窗口尚未打开');
+  await new Promise(resolve => setTimeout(resolve, 260));
+  const image = await win.webContents.capturePage();
+  const dir = path.join(DATA_DIR, 'screenshots');
+  fs.mkdirSync(dir, { recursive: true });
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  const file = path.join(dir, 'screenshot_' + stamp + '.png');
+  const png = image.toPNG();
+  fs.writeFileSync(file, png);
+  const size = image.getSize();
+  return {
+    success: true,
+    path: file,
+    name: path.basename(file),
+    width: size.width,
+    height: size.height,
+    size: png.length,
+    target: targetName
+  };
+}
+
+async function runScriptInMainWindow(script) {
+  if (!mainWindow || mainWindow.isDestroyed() || !mainWindowReady) return null;
+  try {
+    return await mainWindow.webContents.executeJavaScript(script, true);
+  } catch (e) {
+    return { error: e && e.message ? e.message : String(e) };
+  }
+}
+
+async function getUiStateForAi() {
+  const state = await runScriptInMainWindow('window.__csmGetUiState ? window.__csmGetUiState() : null');
+  return state || { page: 'unknown', ready: false };
+}
+
+async function readVisibleTextForAi() {
+  const text = await runScriptInMainWindow('window.__csmGetVisibleText ? window.__csmGetVisibleText() : ""');
+  if (text && typeof text === 'object' && text.error) throw new Error(text.error);
+  return { text: String(text || '').slice(0, 6000) };
+}
+
+async function highlightElementForAi(args) {
+  args = args || {};
+  const selector = String(args.selector || '').trim().slice(0, 200);
+  if (!selector) throw new Error('请提供 selector');
+  const script = '(function(){try{var el=document.querySelector(' + JSON.stringify(selector) + ');if(!el)return {found:false};el.scrollIntoView({block:"center",behavior:"smooth"});var old=el.style.outline;el.style.outline="3px solid #ff9800";el.style.outlineOffset="2px";setTimeout(function(){el.style.outline=old;},4000);return {found:true,text:String(el.innerText||el.textContent||"").trim().slice(0,200)};}catch(e){return {found:false,error:String(e&&e.message||e)};}})()';
+  const result = await runScriptInMainWindow(script);
+  if (!result || result.error) throw new Error((result && result.error) || '界面未就绪');
+  return result;
+}
+
+
+// ===== AI 应用控制桥（白名单能力，供 ai-service 调用） =====
+function getAiSettingsSnapshot() {
+  const c = loadConfig();
+  const schedule = getIslandSchedule();
+  const status = computeIslandStatus(schedule, new Date());
+  return {
+    language: c.language === 'en' ? 'en' : 'zh',
+    fontFamily: c.fontFamily || 'Microsoft YaHei',
+    soundEnabled: c.soundEnabled !== false,
+    soundVolume: Number(c.soundVolume) || 0,
+    bgmEnabled: c.bgmEnabled === true,
+    bgmVolume: Number(c.bgmVolume) || 0,
+    autoSave: c.autoSave !== false,
+    autoLock: c.autoLock === true,
+    themeSkin: c.themeSkin || 'default',
+    displayTheme: c.displayTheme || 'light',
+    passwordEnabled: c.passwordEnabled === true,
+    show_island: c.show_island !== false,
+    island_auto_start: c.island_auto_start === true,
+    island_top_margin: Number(c.island_top_margin) || 0,
+    island_alert_width: Number(c.island_alert_width) || 300,
+    island_alert_hold_ms: Number(c.island_alert_hold_ms) || 600,
+    island_hide_on_fullscreen: c.island_hide_on_fullscreen !== false,
+    show_sub_island: c.show_sub_island === true,
+    sub_island_collapsed: c.sub_island_collapsed === true,
+    sub_island_auto_collapse_sec: Number(c.sub_island_auto_collapse_sec) || 0,
+    anim_fade_panel: c.anim_fade_panel !== false,
+    anim_fade_text: c.anim_fade_text !== false,
+    anim_duration: Number(c.anim_duration) || 320,
+    island_advance_minutes: Number(c.island_advance_minutes) || 0,
+    island_countdown_sec: Number(c.island_countdown_sec) || 60,
+    weekParity: schedule.weekLabel,
+    courseStatus: islandStatusText(status, schedule)
+  };
+}
+
+function getAiScheduleSnapshot() {
+  const schedule = getIslandSchedule();
+  const status = computeIslandStatus(schedule, new Date());
+  return {
+    periods: schedule.periods,
+    weekParity: schedule.weekLabel,
+    timetableOdd: schedule.timetableOdd,
+    timetableEven: schedule.timetableEven,
+    courseStatus: islandStatusText(status, schedule)
+  };
+}
+
+function openTableInMainForAi(tableId) {
+  const id = String(tableId || '');
+  const table = loadTables().find(t => t.id === id);
+  if (!table) return { success: false, error: '表格不存在，可能已被删除' };
+  showMainWindow();
+  sendMainWindowMessage('ai:open-table', { id: table.id, type: table.type || 'ranking' });
+  return { success: true, name: table.name, type: table.type || 'ranking' };
+}
+
+function notifyAiDataChanged(scope) {
+  try { sendMainWindowMessage('ai:data-changed', { scope: String(scope || 'all'), at: Date.now() }); } catch (e) {}
+  try { notifyIslandConfigChanged(); } catch (e) {}
+}
+
+function showIslandAlertForAi(params) {
+  if (!hasFeature('island')) return { success: false, error: '灵动岛需要激活相应版本' };
+  if (islandWindow && !islandWindow.isDestroyed()) {
+    islandWindow.webContents.send('island-alert', params || {});
+    return { success: true };
+  }
+  return { success: false, error: '灵动岛当前未开启' };
+}
+
+async function convertFileForAi(filePath, outputFormat, outputPath) {
+  if (!hasFeature('converter')) return { success: false, error: '格式转换需要专业版 Pro' };
+  const source = String(filePath || '').trim();
+  const format = String(outputFormat || '').toLowerCase();
+  if (!source || !fs.existsSync(source)) return { success: false, error: '找不到文件：' + source };
+  if (['xlsx', 'csv', 'pdf'].indexOf(format) === -1) return { success: false, error: '输出格式仅支持 xlsx、csv、pdf' };
+  const ext = path.extname(source).replace('.', '').toLowerCase();
+  if (['xlsx', 'xls', 'csv'].indexOf(ext) === -1) return { success: false, error: '目前仅支持 Excel / CSV 文件转换' };
+  let workbook;
+  try {
+    workbook = XLSX.readFile(source);
+  } catch (e) {
+    return { success: false, error: '读取文件失败：' + e.message };
+  }
+  if (!workbook.SheetNames.length) return { success: false, error: '文件中没有可转换的工作表' };
+  const baseName = path.basename(source, path.extname(source));
+  let targetPath = String(outputPath || '').trim();
+  if (!targetPath) {
+    targetPath = path.join(path.dirname(source), baseName + '.' + format);
+    let i = 1;
+    while (fs.existsSync(targetPath)) {
+      targetPath = path.join(path.dirname(source), baseName + '(' + i + ').' + format);
+      i++;
+    }
+  }
+  if (path.resolve(targetPath) === path.resolve(source)) {
+    return { success: false, error: '输出文件不能与源文件相同，请换一个文件名' };
+  }
+  try {
+    if (format === 'xlsx') {
+      XLSX.writeFile(workbook, targetPath);
+      return { success: true, path: targetPath, sheets: workbook.SheetNames.length };
+    }
+    if (format === 'csv') {
+      const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+      fs.writeFileSync(targetPath, '\ufeff' + XLSX.utils.sheet_to_csv(firstSheet), 'utf8');
+      let extra = 0;
+      if (workbook.SheetNames.length > 1) {
+        const dir = path.dirname(targetPath);
+        const targetExt = path.extname(targetPath);
+        const targetBase = path.basename(targetPath, targetExt);
+        workbook.SheetNames.slice(1).forEach((name, index) => {
+          const safeName = String(name).replace(/[\\/:*?"<>|]/g, '_');
+          const extraPath = path.join(dir, targetBase + '-' + (index + 2) + '-' + safeName + '.csv');
+          fs.writeFileSync(extraPath, '\ufeff' + XLSX.utils.sheet_to_csv(workbook.Sheets[name]), 'utf8');
+          extra += 1;
+        });
+      }
+      return { success: true, path: targetPath, sheets: 1 + extra, note: extra ? '其余工作表已按工作表名分别保存' : '' };
+    }
+    await writeWorkbookPdf(workbook, targetPath);
+    return { success: true, path: targetPath, sheets: workbook.SheetNames.length };
+  } catch (e) {
+    return { success: false, error: '转换失败：' + e.message };
+  }
+}
+
+ipcMain.handle('open-ai-window', () => {
+  if (!hasFeature('ai')) return licenseDenied('ai');
+  createAiWindow();
+  return { success: true };
+});
+
+ipcMain.on('ai-window-theme', (event, theme) => {
+  try {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    if (!win || win.isDestroyed() || !win.setTitleBarOverlay) return;
+    const dark = theme === 'dark';
+    win.setTitleBarOverlay({
+      color: dark ? '#171717' : '#f6f7fb',
+      symbolColor: dark ? '#e8e8e8' : '#3c4351',
+      height: 46
+    });
+  } catch (e) {}
+});
+
+ipcMain.handle('show-main-window', () => {
+  showMainWindow();
+  return { success: true };
+});
+
+ipcMain.handle('ai-extract-file', async (event, payload) => {
+  if (!hasFeature('ai')) return licenseDenied('ai');
+  try {
+    const name = String((payload && payload.name) || '').slice(0, 200);
+    const base64 = String((payload && payload.data) || '');
+    if (!base64) return { success: false, error: '文件内容为空' };
+    const buffer = Buffer.from(base64, 'base64');
+    if (!buffer.length) return { success: false, error: '文件内容为空' };
+    if (buffer.length > 25 * 1024 * 1024) return { success: false, error: '文件超过 25MB，无法解析' };
+    const result = extractAiAttachment({ name, mime: payload && payload.mime, buffer });
+    return { success: true, text: result.text || '', note: result.note || '' };
+  } catch (e) {
+    return { success: false, error: e && e.message ? e.message : '解析文件失败' };
+  }
+});
 
 function openIslandSettingsPage() {
   showMainWindow();
@@ -4442,6 +5411,53 @@ if (isUninstallMode) {
 } else {
   app.whenReady().then(() => {
     if (!gotSingleInstanceLock) return;
+    Menu.setApplicationMenu(null);
+    const aiService = createAiService({
+      ipcMain,
+      safeStorage,
+      dialog,
+      dataDir: DATA_DIR,
+      getLicenseInfo,
+      hasFeature,
+      loadTables,
+      saveTables,
+      loadRoster,
+      saveRoster,
+      loadRank,
+      loadHomework,
+      saveHomework,
+      loadDuty,
+      saveDuty,
+      saveRank,
+      recalcAllStars,
+      listAutoBackups: listAutoBackupFiles,
+      restoreAutoBackup: restoreAutoBackupByFile,
+      applySettings: applySettingsConfig,
+      getSettingsSnapshot: getAiSettingsSnapshot,
+      getScheduleSnapshot: getAiScheduleSnapshot,
+      openTableInMain: openTableInMainForAi,
+      notifyDataChanged: notifyAiDataChanged,
+      showIslandAlert: showIslandAlertForAi,
+      convertFile: convertFileForAi,
+      createTable,
+      weekLabels: WEEK_LABELS,
+      requestExportTarget: requestExportTargetForAi,
+      writeExportFile: writeExportFileForAi,
+      readTextFile: readTextFileForAi,
+      exportTableFile: exportTableFileForAi,
+      captureAppScreenshot: captureAppScreenshotForAi,
+      getUiState: getUiStateForAi,
+      readVisibleText: readVisibleTextForAi,
+      highlightElement: highlightElementForAi,
+      navigateMainPage: page => {
+        showMainWindow();
+        sendMainWindowMessage('ai:navigate', page);
+      },
+      showMainWindow,
+      sendMainWindowMessage,
+      firstAid: { ensure: () => firstAidModeService.ensureWorkspace() }
+    });
+    aiService.register();
     migrateOldData();
     const bootConfig = loadConfig();
     const canUseIsland = hasFeature('island');
@@ -4449,23 +5465,17 @@ if (isUninstallMode) {
       applyIslandAutoStart(bootConfig.show_island !== false && bootConfig.island_auto_start === true);
     }
     // 显示灵动岛和托盘；若灵动岛不可用或已被关闭，则正常显示主界面
-    if (!canUseIsland || !isAutostartLaunch || bootConfig.show_island === false) createWindow();
+    if (!canUseIsland || !isAutostartLaunch || bootConfig.show_island === false) {
+      createWindow();
+    }
     if (canUseIsland) {
       createIslandWindow();
       createIslandTray();
       startFullscreenWatcher();
     }
-    // 启动3秒后自动检查更新
-    setTimeout(async () => {
-      try {
-        const result = await checkForUpdate();
-        if (result.hasUpdate && mainWindow && !mainWindow.isDestroyed()) {
-          mainWindow.webContents.send('update-available', result);
-        }
-      } catch (e) {
-        // 静默失败，不打扰用户
-      }
-    }, 3000);
+    // 启动3秒后自动检查更新，之后每 6 小时检查一次
+    setTimeout(() => { autoCheckForUpdate(); }, 3000);
+    setInterval(() => { autoCheckForUpdate(); }, UPDATE_RECHECK_INTERVAL_MS);
   });
 }
 

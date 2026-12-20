@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; width: 100%; height: 100%; background: #05080F; overflow: hidden; }
+  body {
+    font-family: "Segoe UI Variable Display", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
+    display: flex; align-items: center; justify-content: center;
+    -webkit-font-smoothing: antialiased;
+    user-select: none; cursor: default;
+  }
+  .panel {
+    position: relative; width: 100%; height: 100%; overflow: hidden;
+    background:
+      radial-gradient(520px 300px at 12% -18%, rgba(38, 110, 255, .38), transparent 62%),
+      radial-gradient(420px 260px at 100% 118%, rgba(0, 212, 255, .20), transparent 64%),
+      linear-gradient(160deg, #0A1224 0%, #070B16 58%, #05080F 100%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .07);
+    transform: translateY(5px);
+    animation: panelIn .45s cubic-bezier(.2, .8, .2, 1) forwards;
+  }
+  .panel::before {
+    content: ""; position: absolute; left: 0; right: 0; top: 0; height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(95, 170, 255, .55), rgba(0, 220, 255, .35), transparent);
+  }
+  body.splash-closing .panel { opacity: 0; transition: opacity .26s ease; }
+  @keyframes panelIn { to { transform: none; } }
+
+  .grid {
+    position: absolute; inset: 0; pointer-events: none; opacity: .5;
+    background-image:
+      linear-gradient(rgba(126, 176, 255, .045) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(126, 176, 255, .045) 1px, transparent 1px);
+    background-size: 44px 44px;
+    -webkit-mask-image: radial-gradient(420px 250px at 50% 34%, #000 0%, transparent 78%);
+    mask-image: radial-gradient(420px 250px at 50% 34%, #000 0%, transparent 78%);
+  }
+  .beam {
+    position: absolute; left: -30%; top: 0; width: 30%; height: 100%;
+    background: linear-gradient(90deg, transparent, rgba(127, 196, 255, .055), transparent);
+    transform: skewX(-18deg); animation: beam 3.4s ease-in-out infinite;
+  }
+  @keyframes beam { 0% { left: -36%; } 55%, 100% { left: 112%; } }
+
+  .content {
+    position: relative; z-index: 2; height: 100%;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding-top: 6px;
+  }
+
+  .logo-wrap { position: relative; width: 132px; height: 132px; display: grid; place-items: center; }
+  .halo {
+    position: absolute; inset: -18px; border-radius: 50%;
+    background: radial-gradient(circle, rgba(35, 132, 255, .34), transparent 66%);
+    animation: halo 2.6s ease-in-out infinite;
+  }
+  @keyframes halo { 0%, 100% { opacity: .55; transform: scale(.96); } 50% { opacity: 1; transform: scale(1.05); } }
+  .spin-ring {
+    position: absolute; inset: -3px; border-radius: 50%;
+    background: conic-gradient(from 0deg, rgba(88, 186, 255, 0) 0deg, rgba(88, 186, 255, .85) 66deg, rgba(0, 232, 255, .18) 148deg, rgba(88, 186, 255, 0) 236deg, rgba(88, 186, 255, 0) 360deg);
+    -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 1.6px), #000 calc(100% - 1.2px));
+    mask: radial-gradient(farthest-side, transparent calc(100% - 1.6px), #000 calc(100% - 1.2px));
+    animation: spin 2.2s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .logo { width: 96px; height: 96px; border-radius: 24px; box-shadow: 0 16px 34px rgba(6, 42, 120, .55); }
+
+  .title { margin-top: 20px; font-size: 21px; font-weight: 600; letter-spacing: .08em; color: #F2F7FF; }
+  .sub { margin-top: 7px; font-size: 9.5px; letter-spacing: .46em; color: rgba(174, 200, 240, .44); text-transform: uppercase; }
+
+  .track { margin-top: 26px; width: 236px; height: 3px; border-radius: 999px; overflow: hidden; background: rgba(122, 164, 235, .16); }
+  .bar {
+    width: 42%; height: 100%; border-radius: 999px;
+    background: linear-gradient(90deg, rgba(64, 140, 255, 0), #4B9BFF 35%, #6FE6FF 72%, rgba(111, 230, 255, 0));
+    box-shadow: 0 0 12px rgba(74, 158, 255, .55);
+    animation: slide 1.25s cubic-bezier(.45, .1, .55, .9) infinite;
+  }
+  @keyframes slide { 0% { transform: translateX(-110%); } 100% { transform: translateX(340%); } }
+  .status { margin-top: 12px; font-size: 11px; letter-spacing: .12em; color: rgba(160, 188, 226, .55); }
+  .version { position: absolute; right: 18px; bottom: 14px; font-size: 10px; letter-spacing: .08em; color: rgba(140, 168, 208, .32); }
+  .copyright { position: absolute; left: 18px; bottom: 14px; font-size: 10px; letter-spacing: .04em; color: rgba(140, 168, 208, .28); }
+</style>
+</head>
+<body>
+  <div class="panel">
+    <div class="grid"></div>
+    <div class="beam"></div>
+    <div class="content">
+      <div class="logo-wrap">
+        <div class="halo"></div>
+        <div class="spin-ring"></div>
+        <svg class="logo" viewBox="0 0 512 512" aria-hidden="true">
+          <defs>
+            <linearGradient id="sbg" x1="60" y1="40" x2="460" y2="476" gradientUnits="userSpaceOnUse">
+              <stop offset="0" stop-color="#1A46F0"/>
+              <stop offset="0.52" stop-color="#0E86FF"/>
+              <stop offset="1" stop-color="#1FE3FF"/>
+            </linearGradient>
+            <radialGradient id="sglow" cx="0" cy="0" r="1" gradientTransform="translate(196 150) rotate(56) scale(360)" gradientUnits="userSpaceOnUse">
+              <stop stop-color="#8FF2FF" stop-opacity="0.42"/>
+              <stop offset="1" stop-color="#8FF2FF" stop-opacity="0"/>
+            </radialGradient>
+            <linearGradient id="sc" x1="176" y1="132" x2="352" y2="388" gradientUnits="userSpaceOnUse">
+              <stop offset="0" stop-color="#FFFFFF"/>
+              <stop offset="1" stop-color="#D6ECFF"/>
+            </linearGradient>
+            <filter id="sblur" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="12"/></filter>
+          </defs>
+          <rect x="26" y="26" width="460" height="460" rx="118" fill="url(#sbg)"/>
+          <rect x="26" y="26" width="460" height="460" rx="118" fill="url(#sglow)"/>
+          <rect x="40" y="40" width="432" height="432" rx="104" fill="none" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="3.5"/>
+          <g transform="rotate(-26 256 256)">
+            <ellipse cx="256" cy="256" rx="196" ry="72" fill="none" stroke="#FFFFFF" stroke-opacity="0.72" stroke-width="10"/>
+            <circle cx="452" cy="256" r="34" fill="#96F6FF" opacity="0.6" filter="url(#sblur)"/>
+            <circle cx="452" cy="256" r="18" fill="#FFFFFF"/>
+            <circle cx="452" cy="256" r="8" fill="#BFF8FF"/>
+          </g>
+          <path d="M331 167A112 112 0 1 0 331 345" fill="none" stroke="url(#sc)" stroke-width="58" stroke-linecap="round"/>
+          <circle cx="256" cy="256" r="152" fill="none" stroke="#FFFFFF" stroke-opacity="0.10" stroke-width="2"/>
+        </svg>
+      </div>
+      <div class="title">班级服务管理系统</div>
+      <div class="sub">Class Service Manager</div>
+      <div class="track"><div class="bar"></div></div>
+      <div class="status" id="status">正在启动核心服务…</div>
+    </div>
+    <div class="copyright">© 王大玮 · 保留所有权利</div>
+    <div class="version" id="version"></div>
+  </div>
+  <script>
+    const v = new URLSearchParams(location.search).get('v');
+    if (v) document.getElementById('version').textContent = 'v' + v;
+    const steps = ['正在启动核心服务…', '正在加载班级数据…', '正在准备工作区…'];
+    let i = 0;
+    const timer = setInterval(() => {
+      i += 1;
+      if (i >= steps.length) { clearInterval(timer); return; }
+      const el = document.getElementById('status');
+      el.style.opacity = '0';
+      setTimeout(() => { el.textContent = steps[i]; el.style.opacity = '1'; }, 160);
+    }, 620);
+    const el = document.getElementById('status');
+    el.style.transition = 'opacity .16s ease';
+  </script>
+</body>
+</html>
