@@ -4,11 +4,18 @@
 
 ## 下载
 
-- 最新版本：v4.2.0
+- 最新版本：v4.2.1
 - 安装包：[GitHub Releases](https://github.com/wdwwangdawei/class-service/releases/latest)
-- 安装包版本：v4.2.0（内置全新图标与 Fluent 安装界面）
+- 安装包版本：v4.2.1（内置全新图标与 Fluent 安装界面）
 - 支持系统：Windows 10 / 11
 - 开源许可：[MIT License](https://github.com/wdwwangdawei/class-service/blob/main/LICENSE)
+
+## v4.2.1 更新内容
+
+- 修复急救箱模式逻辑错误
+- 优化设置项显示
+- 增加开源仓库与协议说明
+- 版本号升级至 4.2.1
 
 ## v4.2.0 更新内容
 

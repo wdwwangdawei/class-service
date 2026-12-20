@@ -1,6 +1,6 @@
 {
   "name": "class-service-manager",
-  "version": "4.2.0",
+  "version": "4.2.1",
   "description": "班级服务管理系统 - Electron 桌面版",
   "main": "main.js",
   "scripts": {
